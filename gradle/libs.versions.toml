@@ -1,6 +1,6 @@
 [versions]
 assertj-bom = "3.27.7"
-awaitility = "4.3.0"
+awaitility = "4.4.0"
 checker-qual = "4.4.0"
 concurrency-limits = "0.5.4"
 cron4j = "2.2.5"
