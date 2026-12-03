@@ -6,7 +6,7 @@ require (
 	github.com/NationalLibraryOfNorway/veidemann/api v1.6.0
 	github.com/NationalLibraryOfNorway/veidemann/log-service v0.8.8
 	github.com/NationalLibraryOfNorway/veidemann/recorderproxy v0.10.0
-	github.com/chromedp/cdproto v0.160.9
+	github.com/chromedp/cdproto v0.160.12
 	github.com/chromedp/chromedp v0.24.0
 	github.com/gobwas/ws v1.5.0
 	github.com/google/uuid v1.6.0
