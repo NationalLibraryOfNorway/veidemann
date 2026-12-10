@@ -77,7 +77,7 @@
     "ng-extract-i18n-merge": "^3.5.0",
     "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "^8.74.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
   },
   "overrides": {
