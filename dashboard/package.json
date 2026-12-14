@@ -68,14 +68,14 @@
     "@angular/cli": "^22.3.1",
     "@angular/compiler-cli": "^22.3.3",
     "@angular/language-service": "^22.3.3",
-    "@bufbuild/buf": "1.75.0",
+    "@bufbuild/buf": "^1.75.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "angular-eslint": "^22.8.0",
     "eslint": "^10.16.0",
     "jsdom": "^31.0.1",
     "ng-extract-i18n-merge": "^3.5.0",
-    "prettier": "3.10.1",
+    "prettier": "^3.10.1",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
@@ -84,7 +84,7 @@
     "dompurify": "3.5.1"
   },
   "allowScripts": {
-    "@bufbuild/buf@1.75.0": true,
+    "@bufbuild/buf@1.76.0": true,
     "@parcel/watcher@2.6.0": true,
     "esbuild@0.28.2": true,
     "lmdb@3.5.9": true,
