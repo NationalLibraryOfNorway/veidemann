@@ -7,7 +7,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/nationallibraryofnorway/gowarc/v4 v4.0.1
 	github.com/nationallibraryofnorway/whatwg-url v0.9.1
-	github.com/olric-data/olric v0.7.4
+	github.com/olric-data/olric v0.8.0
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
 	golang.org/x/sync v0.25.0
