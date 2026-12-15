@@ -19,7 +19,7 @@ package flags
 import (
 	"time"
 
-	"github.com/nationallibraryofnorway/gowarc/v4"
+	"github.com/nationallibraryofnorway/gowarc/v5"
 )
 
 type Mock struct {

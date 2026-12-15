@@ -21,7 +21,7 @@ import (
 	"os"
 
 	configV1 "github.com/NationalLibraryOfNorway/veidemann/api/config/v1"
-	"github.com/nationallibraryofnorway/gowarc/v4"
+	"github.com/nationallibraryofnorway/gowarc/v5"
 )
 
 func (ww *warcWriter) warcInfoGenerator(recordBuilder gowarc.WarcRecordBuilder) error {

@@ -37,7 +37,7 @@ import (
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/flags"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/writer"
 	"github.com/go-redis/redismock/v9"
-	"github.com/nationallibraryofnorway/gowarc/v4"
+	"github.com/nationallibraryofnorway/gowarc/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -320,6 +320,7 @@ func TestContentWriterService_Write(t *testing.T) {
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+".open$", 1)
 	serverAndClient.close()
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+"$", 1)
+	checkFinalizedArchive(t, testSettings.WarcDir(), reply)
 }
 
 func TestContentWriterService_Write_Compressed(t *testing.T) {
@@ -389,6 +390,39 @@ func TestContentWriterService_Write_Compressed(t *testing.T) {
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+".open$", 1)
 	serverAndClient.close()
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+"$", 1)
+	checkFinalizedArchive(t, testSettings.WarcDir(), reply)
+}
+
+func checkFinalizedArchive(t *testing.T, dir string, reply *contentwriterV1.WriteReply) {
+	t.Helper()
+	ref := strings.Split(reply.Meta.RecordMeta[0].StorageRef, ":")
+	require.Len(t, ref, 3)
+	reader, err := gowarc.NewWarcFileReader(filepath.Join(dir, ref[1]), 0, gowarc.WithFixDigest(false))
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, reader.Close()) }()
+
+	count := 0
+	for entry, err := range reader.Records() {
+		defer func() { assert.NoError(t, entry.Close()) }()
+		require.NoError(t, err)
+		require.Empty(t, entry.Validation)
+		record := entry.WarcRecord
+		count++
+		if count == 1 {
+			require.Equal(t, gowarc.Warcinfo, record.Type())
+			require.Zero(t, entry.Offset)
+			continue
+		}
+		meta := reply.Meta.RecordMeta[int32(count-2)]
+		require.NotNil(t, meta, "unexpected record at offset %d", entry.Offset)
+		require.Equal(t, toGowarcRecordType(meta.Type), record.Type())
+		require.Equal(t, meta.StorageRef, fmt.Sprintf("warcfile:%s:%d", ref[1], entry.Offset))
+		header := record.WarcHeader()
+		require.Equal(t, "<urn:uuid:"+meta.WarcId+">", header.Get(gowarc.WarcRecordID))
+		require.Equal(t, meta.BlockDigest, header.Get(gowarc.WarcBlockDigest))
+		require.Equal(t, meta.PayloadDigest, header.Get(gowarc.WarcPayloadDigest))
+	}
+	require.Equal(t, 1+len(reply.Meta.RecordMeta), count)
 }
 
 func TestContentWriterService_WriteRevisit(t *testing.T) {
@@ -552,8 +586,11 @@ func TestChunkedCaptureDigestsAndRevisits(t *testing.T) {
 		require.NoError(t, err)
 		f, err := gowarc.NewWarcFileReader(filepath.Join(dir, ref[1]+".open"), offset)
 		require.NoError(t, err)
+		defer func() { assert.NoError(t, f.Close()) }()
 		rec, err := f.Next()
+		defer func() { assert.NoError(t, rec.Close()) }()
 		require.NoError(t, err)
+		require.Empty(t, rec.Validation)
 		require.Equal(t, digest, rec.WarcRecord.WarcHeader().Get(gowarc.WarcPayloadDigest))
 		if tc.trailer == "" {
 			require.Equal(t, gowarc.Revisit, rec.WarcRecord.Type())
@@ -573,7 +610,5 @@ func TestChunkedCaptureDigestsAndRevisits(t *testing.T) {
 			require.Equal(t, header+body, string(data))
 			require.Equal(t, fmt.Sprintf("sha1:%X", sha1.Sum(data)), m.BlockDigest)
 		}
-		require.NoError(t, rec.WarcRecord.Close())
-		require.NoError(t, f.Close())
 	}
 }

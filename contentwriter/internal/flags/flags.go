@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nationallibraryofnorway/gowarc/v4"
+	"github.com/nationallibraryofnorway/gowarc/v5"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 )
