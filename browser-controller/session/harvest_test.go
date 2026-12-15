@@ -35,6 +35,33 @@ func (r *recorderReply) Send(msg *recorderV1.FinishHarvestRequest) error {
 }
 func (r *recorderReply) CloseAndRecv() (*recorderV1.FinishHarvestReply, error) { return r.reply, r.err }
 
+type unavailableSlot struct {
+	recorderReply
+}
+
+func (*unavailableSlot) RecoverSlot(context.Context, *recorderV1.RecoverSlotRequest, ...grpc.CallOption) (*recorderV1.RecoverSlotReply, error) {
+	return nil, errors.New("recorder unavailable")
+}
+
+func TestFailedRecoveryPreventsSlotReuse(t *testing.T) {
+	t.Run("before Begin", func(t *testing.T) {
+		sess := New(1, WithRecorder(&unavailableSlot{}))
+		issued, err := sess.beginHarvest(t.Context())
+		if err == nil || issued || sess.Reusable() {
+			t.Fatalf("issued=%v reusable=%v err=%v", issued, sess.Reusable(), err)
+		}
+	})
+	t.Run("after lost Begin reply", func(t *testing.T) {
+		client := &unavailableSlot{}
+		client.reply = &recorderV1.FinishHarvestReply{Reusable: true}
+		sess := New(1, WithRecorder(client))
+		_, err := sess.finalizeRecording(t.Context(), nil, errors.New("lost Begin reply"))
+		if err == nil || sess.Reusable() || client.request == nil || client.request.PageUri != nil {
+			t.Fatalf("finish=%v reusable=%v err=%v", client.request, sess.Reusable(), err)
+		}
+	})
+}
+
 func TestFinishUsesRecorderOutcomeAndExplicitReusability(t *testing.T) {
 	for _, scenario := range []string{"success", "failure", "undrained", "interrupted"} {
 		t.Run(scenario, func(t *testing.T) {

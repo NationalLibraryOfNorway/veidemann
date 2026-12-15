@@ -89,50 +89,25 @@ func (sess *Session) Fetch(ctx context.Context, phs *frontierV1.PageHarvestSpec)
 	if err != nil {
 		return nil, err
 	}
-	sess.logger.Info("Harvest budgets selected", "browsingTimeoutMs", maxTotal.Milliseconds(), "inactivityTimeoutMs", maxIdle.Milliseconds(), "captureTimeoutMs", sess.captureTimeout.Milliseconds(), "finalizationTimeoutMs", sess.completionDrainTimeout.Milliseconds())
+	sess.logger.Info("Harvest budgets selected",
+		"browsingTimeoutMs", maxTotal.Milliseconds(),
+		"inactivityTimeoutMs", maxIdle.Milliseconds(),
+		"captureTimeoutMs", sess.captureTimeout.Milliseconds(),
+		"finalizationTimeoutMs", sess.completionDrainTimeout.Milliseconds(),
+	)
 	sess.setPhase(ctx, "browser_setup", "Connecting to browser")
 	cdpCtx, cleanup, err := sess.startBrowserSession(ctx)
-	defer func() {
-		if err != nil {
-			sess.failPhase(sess.currentPhase())
-		}
-		teardownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		sess.setPhase(teardownCtx, "browser_teardown", "Closing browser")
-		closeErr := sess.closeBrowser(cleanup)
-		if closeErr != nil {
-			sess.failPhase("browser_teardown")
-		}
-		err = preferFailure(err, closeErr)
-	}()
+	defer func() { err = sess.teardownBrowser(ctx, cleanup, err) }()
 	if err != nil {
 		return nil, err
 	}
 	sess.logger.Info("Browser ready", "browserVersion", sess.browserVersion, "browserTrackingId", sess.browserTrackingID())
-	beginCtx, cancelBegin := context.WithTimeout(ctx, 10*time.Second)
-	sess.setPhase(beginCtx, "recorder_begin", "Starting recording")
-	if sess.admissionToken == "" {
-		if err := sess.recoverSlot(beginCtx); err != nil {
-			cancelBegin()
-			sess.poisoned = true
-			return nil, err
-		}
+
+	issued, beginErr := sess.beginHarvest(ctx)
+	if !issued {
+		return nil, beginErr
 	}
-	begin, beginErr := sess.recorder.BeginHarvest(beginCtx, &recorderV1.BeginHarvestRequest{
-		ProxyId: int32(sess.Id), AttemptId: sess.attemptID, AdmissionToken: sess.admissionToken,
-		RequestedUri: sess.RequestedUrl.Uri, Referrer: sess.RequestedUrl.Referrer,
-		DiscoveryPath: sess.RequestedUrl.DiscoveryPath, CrawlExecutionId: sess.RequestedUrl.ExecutionId,
-		JobExecutionId: sess.RequestedUrl.JobExecutionId, CollectionRef: sess.CrawlConfig.CollectionRef,
-		Politeness: sess.PolitenessConfig, UserAgent: sess.RobotsUserAgent(),
-		FinalizationTimeoutMs: (sess.completionDrainTimeout - 5*time.Second).Milliseconds(),
-	})
-	cancelBegin()
-	if beginErr == nil && begin.GetNextToken() == "" {
-		beginErr = errors.New("recorder Begin returned no admission token")
-	}
-	if beginErr == nil {
-		sess.admissionToken = begin.NextToken
-	}
+
 	var bundle artifactBundle
 	var cutoff bool
 	browseErr := beginErr
@@ -148,35 +123,24 @@ func (sess *Session) Fetch(ctx context.Context, phs *frontierV1.PageHarvestSpec)
 	if browseErr != nil {
 		sess.failPhase(sess.currentPhase())
 	}
-	if childErr := sess.stopChildren(); childErr != nil && !errors.Is(browseErr, childErr) {
-		browseErr = errors.Join(browseErr, childErr)
-	}
-	if cause := context.Cause(cdpCtx); cause != nil && !errors.Is(browseErr, cause) {
-		browseErr = errors.Join(browseErr, cause)
-	}
-	var pageURI *string
-	var links []string
+	browseErr = sess.stopBrowsing(cdpCtx, browseErr)
+
+	// Even a lost Begin reply can mean the recorder opened an attempt.
+	// Always finish after issuing Begin, but only upload a complete capture.
+	var capture *artifactBundle
 	if browseErr == nil {
-		pageURI = &bundle.committedURL
-		links = bundle.outlinks
+		capture = &bundle
 	}
-	// Even an interrupted Begin reply can have opened the attempt. Always finish
-	// after issuing Begin, including browsing failures and recovered browser panics.
-	finalCtx, cancelFinal := context.WithTimeout(context.WithoutCancel(ctx), sess.completionDrainTimeout)
-	sess.setPhase(finalCtx, "recorder_finalization", "Finalizing recorder work")
-	reply, finishErr := sess.finishHarvest(finalCtx, pageURI, links)
-	if beginErr != nil {
-		if recoverErr := sess.recoverSlot(finalCtx); recoverErr != nil {
-			sess.poisoned = true
-			finishErr = errors.Join(finishErr, recoverErr)
-		} else {
-			sess.poisoned = false
-		}
-	}
-	cancelFinal()
+	reply, finishErr := sess.finalizeRecording(ctx, capture, beginErr)
 	if reply != nil {
 		recorded, recordedBytes = reply.UriCount, reply.BytesDownloaded
-		sess.logger.Info("Recorder finalization completed", "recordedResources", recorded, "recordedBytes", recordedBytes, "mainWarcId", reply.GetMain().GetWarcId(), "reusable", reply.Reusable, "failure", reply.Failure)
+		sess.logger.Info("Recorder finalization completed",
+			"recordedResources", recorded,
+			"recordedBytes", recordedBytes,
+			"mainWarcId", reply.GetMain().GetWarcId(),
+			"reusable", reply.Reusable,
+			"failure", reply.Failure,
+		)
 	}
 	if finishErr != nil {
 		sess.diagnostics.mu.Lock()
@@ -190,38 +154,156 @@ func (sess *Session) Fetch(ctx context.Context, phs *frontierV1.PageHarvestSpec)
 		}
 		return nil, browseErr
 	}
+	if err := sess.validateRecording(ctx, reply, bundle.uri, cutoff); err != nil {
+		return nil, err
+	}
+	if sess.CrawlConfig.GetExtra().GetCreateScreenshot() {
+		screenshotStatus = "failed"
+		if err := sess.persistScreenshot(ctx, bundle.screenshot, reply); err != nil {
+			return nil, err
+		}
+		screenshotStatus = "stored"
+	}
+	return bundle.renderResult(sess.RequestedUrl, reply, time.Since(start)), nil
+}
+
+// issued distinguishes a failed prerequisite from an ambiguous Begin RPC.
+func (sess *Session) beginHarvest(ctx context.Context) (issued bool, err error) {
+	beginCtx, cancelBegin := context.WithTimeout(ctx, 10*time.Second)
+	defer cancelBegin()
+	sess.setPhase(beginCtx, "recorder_begin", "Starting recording")
+	if sess.admissionToken == "" {
+		if err := sess.recoverSlot(beginCtx); err != nil {
+			sess.poisoned = true
+			return false, err
+		}
+	}
+	begin, err := sess.recorder.BeginHarvest(beginCtx, &recorderV1.BeginHarvestRequest{
+		ProxyId:               int32(sess.Id),
+		AttemptId:             sess.attemptID,
+		AdmissionToken:        sess.admissionToken,
+		RequestedUri:          sess.RequestedUrl.Uri,
+		Referrer:              sess.RequestedUrl.Referrer,
+		DiscoveryPath:         sess.RequestedUrl.DiscoveryPath,
+		CrawlExecutionId:      sess.RequestedUrl.ExecutionId,
+		JobExecutionId:        sess.RequestedUrl.JobExecutionId,
+		CollectionRef:         sess.CrawlConfig.CollectionRef,
+		Politeness:            sess.PolitenessConfig,
+		UserAgent:             sess.RobotsUserAgent(),
+		FinalizationTimeoutMs: (sess.completionDrainTimeout - 5*time.Second).Milliseconds(),
+	})
+	if err != nil {
+		return true, err
+	}
+	if begin.GetNextToken() == "" {
+		return true, errors.New("recorder Begin returned no admission token")
+	}
+	sess.admissionToken = begin.NextToken
+	return true, nil
+}
+
+func (sess *Session) stopBrowsing(cdpCtx context.Context, browseErr error) error {
+	if childErr := sess.stopChildren(); childErr != nil && !errors.Is(browseErr, childErr) {
+		browseErr = errors.Join(browseErr, childErr)
+	}
+	if cause := context.Cause(cdpCtx); cause != nil && !errors.Is(browseErr, cause) {
+		browseErr = errors.Join(browseErr, cause)
+	}
+	return browseErr
+}
+
+func (sess *Session) finalizeRecording(ctx context.Context, capture *artifactBundle, beginErr error) (*recorderV1.FinishHarvestReply, error) {
+	finalCtx, cancelFinal := context.WithTimeout(context.WithoutCancel(ctx), sess.completionDrainTimeout)
+	defer cancelFinal()
+	sess.setPhase(finalCtx, "recorder_finalization", "Finalizing recorder work")
+
+	var pageURI *string
+	var links []string
+	if capture != nil {
+		pageURI = &capture.committedURL
+		links = capture.outlinks
+	}
+	reply, finishErr := sess.finishHarvest(finalCtx, pageURI, links)
+	if beginErr == nil {
+		return reply, finishErr
+	}
+
+	// A lost Begin reply also loses the rotated token. Recovery is authoritative
+	// for the next harvest, even when Finish could not find the attempt.
+	recoverErr := sess.recoverSlot(finalCtx)
+	sess.poisoned = recoverErr != nil
+	if recoverErr != nil {
+		return reply, errors.Join(finishErr, recoverErr)
+	}
+	return reply, finishErr
+}
+
+func (sess *Session) validateRecording(ctx context.Context, reply *recorderV1.FinishHarvestReply, uri string, cutoff bool) error {
 	sess.setPhase(ctx, "validate_recording", "")
 	main := reply.Main
 	if reply.MainCached {
-		return nil, bcerrors.New(-4100, "Already seen", "Main document was found in cache")
+		return bcerrors.New(-4100, "Already seen", "Main document was found in cache")
 	}
 	if main.GetWarcId() == "" || main.GetError() != nil || main.GetStatusCode() < 200 {
 		if cutoff {
-			return nil, pageloadTimeoutError(sess.RequestedUrl.Uri, "acceptable main capture")
+			return pageloadTimeoutError(sess.RequestedUrl.Uri, "acceptable main capture")
 		}
-		return nil, fmt.Errorf("no recorded main capture for %s", bundle.uri)
+		return fmt.Errorf("no recorded main capture for %s", uri)
 	}
-	if sess.CrawlConfig.GetExtra().GetCreateScreenshot() {
-		persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), sess.persistenceTimeout)
-		sess.setPhase(persistCtx, "screenshot_persistence", "Persisting screenshot")
-		screenshotStatus = "failed"
-		if main.IpAddress == "" {
-			sess.logger.Warn("Missing IP address for screenshot metadata, using 127.0.0.1")
-		}
-		defer cancelPersist()
-		if err := sess.screenShotWriter.Write(persistCtx, bundle.screenshot, screenshotwriter.Metadata{CrawlConfig: sess.CrawlConfig, CrawlLog: main, BrowserConfig: sess.browserConfig, BrowserVersion: sess.browserVersion}); err != nil {
-			return nil, fmt.Errorf("persist screenshot: %w", err)
-		}
-		screenshotStatus = "stored"
-		sess.logger.Info("Screenshot stored", "bytes", len(bundle.screenshot), "width", sess.browserConfig.WindowWidth, "height", sess.browserConfig.WindowHeight, "mainWarcId", main.WarcId)
+	return nil
+}
+
+func (sess *Session) persistScreenshot(ctx context.Context, screenshot []byte, reply *recorderV1.FinishHarvestReply) error {
+	main := reply.Main
+	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), sess.persistenceTimeout)
+	sess.setPhase(persistCtx, "screenshot_persistence", "Persisting screenshot")
+	if main.IpAddress == "" {
+		sess.logger.Warn("Missing IP address for screenshot metadata, using 127.0.0.1")
 	}
-	return bundle.renderResult(sess.RequestedUrl, reply, time.Since(start)), nil
+	defer cancelPersist()
+	if err := sess.screenShotWriter.Write(persistCtx, screenshot, screenshotwriter.Metadata{
+		CrawlConfig:    sess.CrawlConfig,
+		CrawlLog:       main,
+		BrowserConfig:  sess.browserConfig,
+		BrowserVersion: sess.browserVersion,
+	}); err != nil {
+		return fmt.Errorf("persist screenshot: %w", err)
+	}
+	sess.logger.Info("Screenshot stored",
+		"bytes", len(screenshot),
+		"width", sess.browserConfig.WindowWidth,
+		"height", sess.browserConfig.WindowHeight,
+		"mainWarcId", main.WarcId,
+	)
+	return nil
+}
+
+func (sess *Session) teardownBrowser(ctx context.Context, cleanup func(), err error) error {
+	if err != nil {
+		sess.failPhase(sess.currentPhase())
+	}
+	teardownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	sess.setPhase(teardownCtx, "browser_teardown", "Closing browser")
+	closeErr := sess.closeBrowser(cleanup)
+	if closeErr != nil {
+		sess.failPhase("browser_teardown")
+	}
+	return preferFailure(err, closeErr)
 }
 
 func (bundle *artifactBundle) renderResult(request *frontierV1.QueuedUri, reply *recorderV1.FinishHarvestReply, elapsed time.Duration) *frontier.RenderResult {
 	result := &frontier.RenderResult{PageFetchTimeMs: elapsed.Milliseconds(), UriCount: reply.UriCount, BytesDownloaded: reply.BytesDownloaded}
 	for _, uri := range bundle.outlinks {
-		result.Outlinks = append(result.Outlinks, &frontierV1.QueuedUri{ExecutionId: request.ExecutionId, JobExecutionId: request.JobExecutionId, Uri: uri, Referrer: bundle.uri, DiscoveryPath: reply.Main.DiscoveryPath + "L", Cookies: bundle.cookies, DiscoveredTimeStamp: timestamppb.Now()})
+		result.Outlinks = append(result.Outlinks, &frontierV1.QueuedUri{
+			ExecutionId:         request.ExecutionId,
+			JobExecutionId:      request.JobExecutionId,
+			Uri:                 uri,
+			Referrer:            bundle.uri,
+			DiscoveryPath:       reply.Main.DiscoveryPath + "L",
+			Cookies:             bundle.cookies,
+			DiscoveredTimeStamp: timestamppb.Now(),
+		})
 	}
 	return result
 }
@@ -394,7 +476,18 @@ func (sess *Session) captureBundle(ctx context.Context) (artifactBundle, error) 
 			return bundle, fmt.Errorf("capture cookies: %w", e)
 		}
 		for _, c := range cookies.Cookies {
-			bundle.cookies = append(bundle.cookies, &frontierV1.Cookie{Name: c.Name, Value: c.Value, Domain: c.Domain, Path: c.Path, Expires: float64(c.Expires), Size: int32(c.Size), HttpOnly: c.HTTPOnly, Secure: c.Secure, Session: c.Session, SameSite: c.SameSite.String()})
+			bundle.cookies = append(bundle.cookies, &frontierV1.Cookie{
+				Name:     c.Name,
+				Value:    c.Value,
+				Domain:   c.Domain,
+				Path:     c.Path,
+				Expires:  float64(c.Expires),
+				Size:     int32(c.Size),
+				HttpOnly: c.HTTPOnly,
+				Secure:   c.Secure,
+				Session:  c.Session,
+				SameSite: c.SameSite.String(),
+			})
 		}
 		sess.setPhase(ctx, "extract_outlinks", "")
 		for _, script := range sess.scripts.Get(configV1.BrowserScript_EXTRACT_OUTLINKS) {
@@ -421,7 +514,11 @@ func (sess *Session) captureBundle(ctx context.Context) (artifactBundle, error) 
 			return bundle, fmt.Errorf("validate captured main frame: %w", e)
 		}
 		committedURL, associated := sess.pageLoad.documentURL(after.FrameTree.Frame)
-		if associated && committedURL == bundle.committedURL && after.FrameTree.Frame.ID == frame.ID && after.FrameTree.Frame.LoaderID == frame.LoaderID && after.FrameTree.Frame.URL == frame.URL && after.FrameTree.Frame.URLFragment == frame.URLFragment {
+		if associated && committedURL == bundle.committedURL &&
+			after.FrameTree.Frame.ID == frame.ID &&
+			after.FrameTree.Frame.LoaderID == frame.LoaderID &&
+			after.FrameTree.Frame.URL == frame.URL &&
+			after.FrameTree.Frame.URLFragment == frame.URLFragment {
 			return bundle, nil
 		}
 	}
