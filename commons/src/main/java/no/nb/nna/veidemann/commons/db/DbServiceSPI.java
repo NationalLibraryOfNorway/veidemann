@@ -10,6 +10,8 @@ public interface DbServiceSPI extends AutoCloseable {
 
     ConfigAdapter getConfigAdapter();
 
+    OosSeedAdapter getOosSeedAdapter();
+
     ExecutionsAdapter getExecutionsAdapter();
 
     DbQueryAdapter getDbQueryAdapter();

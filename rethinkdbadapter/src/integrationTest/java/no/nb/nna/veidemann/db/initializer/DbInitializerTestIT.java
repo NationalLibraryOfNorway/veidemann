@@ -16,6 +16,8 @@
 package no.nb.nna.veidemann.db.initializer;
 
 import com.rethinkdb.net.Result;
+import no.nb.nna.veidemann.api.config.v1.*;
+import no.nb.nna.veidemann.db.ProtoUtils;
 import no.nb.nna.veidemann.commons.db.DbException;
 import no.nb.nna.veidemann.commons.db.DbService;
 import no.nb.nna.veidemann.commons.db.DbUpgradeException;
@@ -28,6 +30,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static com.rethinkdb.RethinkDB.r;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,7 +127,7 @@ public class DbInitializerTestIT extends AbstractRethinkDbIntegrationTest {
         conn.exec(r.table(Tables.CONFIG.name).indexDrop("configRefs"));
 
         tables = conn.exec(r.tableList());
-        assertThat(tables).containsOnly(Tables.CONFIG.name, Tables.CRAWL_ENTITIES.name,
+        assertThat(tables).containsOnly(Tables.CONFIG.name, Tables.CRAWL_ENTITIES.name, Tables.OOS_SEEDS.name,
                 Tables.EXECUTIONS.name, Tables.JOB_EXECUTIONS.name, Tables.SYSTEM.name, Tables.URI_QUEUE.name);
 
         indexes = conn.exec(r.table(Tables.CONFIG.name).indexList());
@@ -136,6 +140,40 @@ public class DbInitializerTestIT extends AbstractRethinkDbIntegrationTest {
 
         indexes = conn.exec(r.table(Tables.CONFIG.name).indexList());
         assertThat(indexes).containsOnly("configRefs", "kind_label_key", "label", "label_value", "lastModified", "lastModifiedBy", "name");
+    }
+
+    @Test
+    public void indexesExistingSeedHostnamesAndTracksUrlEdits() throws DbException {
+        DbService.getInstance().getDbInitializer().initialize();
+        var seeds = r.table(Tables.SEEDS.name);
+        conn.exec(seeds.indexDrop("seedHostname"));
+        conn.exec(seeds.insert(r.array(
+                r.hashMap("id", "path").with("meta", r.hashMap("name", "HTTP://Example.org./path")),
+                r.hashMap("id", "port").with("meta", r.hashMap("name", "https://example.org:8080?q=x")),
+                r.hashMap("id", "auth").with("meta", r.hashMap("name", "https://user:secret@example.org/p")),
+                r.hashMap("id", "subdomain").with("meta", r.hashMap("name", "https://www.example.org/")),
+                r.hashMap("id", "idna").with("meta", r.hashMap("name", "https://xn--bcher-kva.example/")),
+                r.hashMap("id", "ipv6").with("meta", r.hashMap("name", "http://[2001:db8::1]:8080/path")),
+                r.hashMap("id", "unsupported").with("meta", r.hashMap("name", "ftp://example.org/path")),
+                r.hashMap("id", "invalid").with("meta", r.hashMap("name", "https://example.org:bad/path")),
+                r.hashMap("id", "missing"))));
+
+        DbService.getInstance().getDbInitializer().initialize();
+
+        List<String> matches = conn.exec(seeds.getAll("example.org").optArg("index", "seedHostname")
+                .g("id").coerceTo("array"));
+        assertThat(matches).containsExactlyInAnyOrder("path", "port", "auth");
+        matches = conn.exec(seeds.getAll("www.example.org", "xn--bcher-kva.example", "[2001:db8::1]")
+                .optArg("index", "seedHostname").g("id").coerceTo("array"));
+        assertThat(matches).containsExactlyInAnyOrder("subdomain", "idna", "ipv6");
+
+        conn.exec(seeds.get("path").update(r.hashMap("meta", r.hashMap("name", "https://moved.example/"))));
+        matches = conn.exec(seeds.getAll("example.org").optArg("index", "seedHostname")
+                .g("id").coerceTo("array"));
+        assertThat(matches).containsExactlyInAnyOrder("port", "auth");
+        matches = conn.exec(seeds.getAll("moved.example").optArg("index", "seedHostname")
+                .g("id").coerceTo("array"));
+        assertThat(matches).containsExactly("path");
     }
 
     @Test
@@ -172,7 +210,63 @@ public class DbInitializerTestIT extends AbstractRethinkDbIntegrationTest {
     }
 
     private void assertExpectedTables(List<String> tables) {
-        assertThat(tables).containsOnly(Tables.CONFIG.name, Tables.CRAWL_ENTITIES.name, Tables.SEEDS.name,
+        assertThat(tables).containsOnly(Tables.CONFIG.name, Tables.CRAWL_ENTITIES.name, Tables.OOS_SEEDS.name, Tables.SEEDS.name,
                 Tables.EXECUTIONS.name, Tables.JOB_EXECUTIONS.name, Tables.SYSTEM.name, Tables.URI_QUEUE.name);
+    }
+
+    @Test
+    void discoveriesSupportPagingAndConditionalDeletion() throws Exception {
+        var service = DbService.getInstance();
+        service.getDbInitializer().initialize();
+        var oos = service.getOosSeedAdapter();
+        var table = r.table(Tables.OOS_SEEDS.name);
+        List<String> indexes = conn.exec(table.indexList());
+        assertThat(indexes).containsExactly("discovered");
+        var now = ProtoUtils.getNowTs();
+        var seed = ConfigObject.newBuilder().setKind(Kind.seed).setApiVersion("v1")
+                .setSeed(Seed.getDefaultInstance()).setId("a")
+                .setMeta(Meta.newBuilder().setName("https://example.org/").setCreated(now).setCreatedBy("ooshandler"))
+                .build();
+        conn.exec(table.insert(ProtoUtils.protoToRethink(seed)));
+        conn.exec(table.insert(ProtoUtils.protoToRethink(seed.toBuilder().setId("b"))));
+        assertThat(oos.list(OosDiscovery.getDefaultInstance(), 1)).extracting(ConfigObject::getId).containsExactly("b");
+        var key = OosDiscovery.newBuilder().setId("b").setCreated(now).build();
+        assertThat(oos.list(key, 2)).containsExactly(seed);
+        assertThat(oos.get("a")).isEqualTo(seed);
+        // Two curators can independently save the same site, with different assignments.
+        var config = service.getConfigAdapter();
+        var entity = config.saveConfigObject(ConfigObject.newBuilder().setKind(Kind.crawlEntity).setApiVersion("v1")
+                .setMeta(Meta.newBuilder().setName("Example")).setCrawlEntity(CrawlEntity.getDefaultInstance()).build());
+        var ref = ConfigRef.newBuilder().setId(entity.getId()).setKind(Kind.crawlEntity).build();
+        var draft = ConfigObject.newBuilder().setKind(Kind.seed).setSeed(Seed.getDefaultInstance()).setApiVersion("v1")
+                .setMeta(Meta.newBuilder().setName(seed.getMeta().getName())).build();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> config.saveConfigObject(draft));
+            var second = pool.submit(() -> config.saveConfigObject(draft.toBuilder()
+                    .setSeed(Seed.newBuilder().setEntityRef(ref)).build()));
+            var unassigned = first.get(10, TimeUnit.SECONDS);
+            var assigned = second.get(10, TimeUnit.SECONDS);
+            assertThat(unassigned.getId()).isNotBlank().isNotEqualTo(assigned.getId());
+            assertThat(assigned.getId()).isNotBlank();
+            assertThat(unassigned.getSeed().hasEntityRef()).isFalse();
+            assertThat(assigned.getSeed().getEntityRef()).isEqualTo(ref);
+        }
+        assertThat(oos.delete(List.of(key))).containsExactly("b");
+        assertThat(oos.delete(List.of(key))).isEmpty();
+
+        var fresh = seed.toBuilder().setId("c").setMeta(seed.getMeta().toBuilder().setName("https://fresh.com/")
+                .addLabel(Label.newBuilder().setKey("execution-id").setValue("123"))).build();
+        conn.exec(table.insert(ProtoUtils.protoToRethink(fresh)));
+        assertThat(oos.get("c")).isEqualTo(fresh);
+        assertThat(oos.get("b")).isNull();
+        var preview = oos.list(OosDiscovery.getDefaultInstance(), 100, true);
+        assertThat(preview).extracting(ConfigObject::getId).containsExactly("c", "a");
+        assertThat(preview.getFirst().getMeta()).isEqualTo(Meta.newBuilder()
+                .setName("https://fresh.com/").setCreated(now).build());
+        assertThat(oos.delete(List.of(key, key.toBuilder().setId("c").build(),
+                key.toBuilder().setId("a").setCreated(com.google.protobuf.Timestamp.getDefaultInstance()).build())))
+                .containsExactly("c");
+        assertThat(oos.get("a")).isEqualTo(seed);
+        assertThat(oos.get("c")).isNull();
     }
 }

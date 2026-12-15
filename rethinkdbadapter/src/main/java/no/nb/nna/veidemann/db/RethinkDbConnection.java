@@ -29,6 +29,7 @@ import com.rethinkdb.model.OptArgs;
 import com.rethinkdb.net.Connection;
 import com.rethinkdb.net.Result;
 import no.nb.nna.veidemann.commons.db.ConfigAdapter;
+import no.nb.nna.veidemann.commons.db.OosSeedAdapter;
 import no.nb.nna.veidemann.commons.db.DbConnectionException;
 import no.nb.nna.veidemann.commons.db.DbException;
 import no.nb.nna.veidemann.commons.db.DbInitializer;
@@ -437,6 +438,11 @@ public class RethinkDbConnection implements DbServiceSPI {
 
     public Connection getConnection() {
         return conn;
+    }
+
+    @Override
+    public OosSeedAdapter getOosSeedAdapter() {
+        return new RethinkDbOosSeedAdapter(this);
     }
 
     @Override

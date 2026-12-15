@@ -15,6 +15,7 @@
  */
 package no.nb.nna.veidemann.db.initializer;
 
+import com.rethinkdb.gen.ast.ReqlExpr;
 import no.nb.nna.veidemann.api.config.v1.Kind;
 import no.nb.nna.veidemann.commons.db.DbConnectionException;
 import no.nb.nna.veidemann.commons.db.DbException;
@@ -28,6 +29,8 @@ public class CreateNewDb extends TableCreator implements Runnable {
     private static final Logger LOG = LoggerFactory.getLogger(CreateNewDb.class);
 
     public static final String DB_VERSION = "1.14";
+    private static final String SEED_HOSTNAME_PATTERN =
+            "(?i)^https?://(?:[^/?#@]*@)?(\\[[0-9a-f:.]+\\]|[^:/?#@\\[\\]\\\\\\s]+)(?::[0-9]+)?(?:[/?#]|$)";
 
     public CreateNewDb(String dbName, RethinkDbConnection conn) {
         super(dbName, conn);
@@ -57,6 +60,8 @@ public class CreateNewDb extends TableCreator implements Runnable {
         createJobExecutionsTable();
         createCrawlEntitiesTable();
         createSeedsTable();
+        createTable(Tables.OOS_SEEDS);
+        createIndex(Tables.OOS_SEEDS, "discovered", row -> r.array(row.g("meta").g("created"), row.g("id")));
 
         waitForIndexes();
     }
@@ -125,6 +130,15 @@ public class CreateNewDb extends TableCreator implements Runnable {
                 configRefPlural(row, Kind.seed.name(), "jobRef"),
                 configRefSingular(row, Kind.seed.name(), "entityRef")));
         createMetaIndexes(Tables.SEEDS);
+        createIndex(Tables.SEEDS, "seedHostname", CreateNewDb::seedHostname);
+    }
+
+    private static ReqlExpr seedHostname(ReqlExpr row) {
+        // Config stores canonical HTTP(S) URLs in meta.name. A failed match
+        // leaves the row out of this index.
+        return row.g("meta").g("name").match(SEED_HOSTNAME_PATTERN)
+                .g("groups").nth(0).g("str").downcase()
+                .do_(hostname -> r.branch(hostname.match("\\.$"), hostname.slice(0, -1), hostname));
     }
 
     private void createMetaIndexes(Tables table) throws DbQueryException, DbConnectionException {

@@ -13,6 +13,7 @@ public enum Tables {
     EXECUTIONS("executions", CrawlExecutionStatus.getDefaultInstance()),
     JOB_EXECUTIONS("job_executions", JobExecutionStatus.getDefaultInstance()),
     CRAWL_ENTITIES("config_crawl_entities", ConfigObject.getDefaultInstance()),
+    OOS_SEEDS("oos_seeds", ConfigObject.getDefaultInstance()),
     SEEDS("config_seeds", ConfigObject.getDefaultInstance());
 
     public final String name;

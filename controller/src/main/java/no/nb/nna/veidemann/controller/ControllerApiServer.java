@@ -142,6 +142,7 @@ public class ControllerApiServer implements AutoCloseable {
         configService = new ConfigService(dbService.getConfigAdapter(), scopeServiceClient);
         server = serverBuilder
             .addService(createService(configService, interceptors))
+            .addService(createService(new OosSeedsService(dbService.getOosSeedAdapter(), scopeServiceClient), interceptors))
             .addService(createService(new ControllerService(settings, dbService.getConfigAdapter(), dbService.getExecutionsAdapter(), jobExecutionListeners), interceptors))
             .addService(createService(new ReportService(settings, dbService.getExecutionsAdapter(), dbService.getDbQueryAdapter()), interceptors))
                 .addService(createService(new LogService(logServiceClient), interceptors))

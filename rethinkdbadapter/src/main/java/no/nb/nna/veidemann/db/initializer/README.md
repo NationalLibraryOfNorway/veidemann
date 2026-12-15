@@ -49,7 +49,7 @@ Edit `CreateNewDb` so it defines the new desired end state:
 
 3. Bump `CreateNewDb.DB_VERSION`.
 
-Every schema change must also update `DB_VERSION`.
+Every schema change must update `DB_VERSION` unless documented as repair-safe under option 3 below.
 
 Example:
 
@@ -131,3 +131,11 @@ Before considering a schema version change done, verify all of this:
 - affected queries and adapters were updated
 - initializer integration tests assert the new table and index set
 - integration tests pass against a live RethinkDB instance
+
+## OOS discoveries on schema 1.14
+
+The discovery table and indexes use the repair-safe exception above. Both
+`oos_seeds` with its compound `discovered` index and the `seedHostname` index
+on `config_seeds` are additive. Existing documents need no rewrite. Run the
+new initializer before starting discovery collection or browsing. Older
+readers ignore the new table. Preserve it during rollback.

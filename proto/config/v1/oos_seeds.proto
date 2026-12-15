@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package veidemann.api.config.v1;
+
+import "config/v1/resources.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/NationalLibraryOfNorway/veidemann/api/config/v1";
+option java_multiple_files = true;
+option java_package = "no.nb.nna.veidemann.api.config.v1";
+option java_outer_classname = "OosSeedService";
+
+// Manage discoveries. Create configured seeds through Config.SaveConfigObject.
+service OosSeeds {
+    rpc List(ListOosSeedsRequest) returns (ListOosSeedsResponse);
+    rpc Delete(DeleteOosSeedsRequest) returns (OosResults);
+}
+
+// Identifies one discovery even if the hostname is later rediscovered.
+message OosDiscovery {
+    string id = 1;
+    google.protobuf.Timestamp created = 2;
+}
+
+message ListOosSeedsRequest {
+    // Maximum rows examined, newest first. Defaults to 50, maximum 200.
+    int32 page_size = 1;
+    OosDiscovery before = 2;
+    // Exact hostname lookup returns zero or one row. Omit before and domain_suffix.
+    string hostname = 3;
+    // Normalized ASCII domain without a leading dot. Includes subdomains.
+    string domain_suffix = 4;
+    // Only return id, meta.name and meta.created for purge.
+    bool keys_only = 5;
+}
+
+message ListOosSeedsResponse {
+    repeated ConfigObject seeds = 1;
+    // Continue while present, even when a suffix filter matches no rows on this page.
+    OosDiscovery next = 2;
+}
+
+message DeleteOosSeedsRequest {
+    // 1–100 distinct IDs. Missing or rediscovered items are skipped.
+    repeated OosDiscovery items = 1;
+}
+
+message OosResult {
+    string id = 1;
+    string error = 4;
+    bool skipped = 5;
+}
+
+message OosResults {
+    // One result per input item, in request order.
+    repeated OosResult results = 1;
+}

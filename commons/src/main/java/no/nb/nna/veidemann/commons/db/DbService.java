@@ -58,6 +58,10 @@ public class DbService implements AutoCloseable {
         return instance != null;
     }
 
+    public OosSeedAdapter getOosSeedAdapter() {
+        return service.getOosSeedAdapter();
+    }
+
     public ConfigAdapter getConfigAdapter() {
         return service.getConfigAdapter();
     }
