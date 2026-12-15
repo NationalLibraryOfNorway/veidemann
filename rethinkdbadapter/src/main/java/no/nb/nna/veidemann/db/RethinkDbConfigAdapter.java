@@ -83,6 +83,9 @@ public class RethinkDbConfigAdapter implements ConfigAdapter {
     @Override
     public ConfigObject saveConfigObject(ConfigObject object) throws DbException {
         object = ensureKindAndApiVersion(object);
+        if (object.getKind() == Kind.seed && !object.hasSeed()) {
+            throw new IllegalArgumentException("Missing seed specification");
+        }
 
         return storeConfigObject(object);
     }
@@ -329,7 +332,13 @@ public class RethinkDbConfigAdapter implements ConfigAdapter {
             case crawlEntity:
                 break;
             case seed:
-                checkConfigRefKind("entityRef", object.getSeed().getEntityRef(), Kind.crawlEntity, true, update);
+                if (object.getSeed().hasEntityRef()) {
+                    ConfigRef entity = object.getSeed().getEntityRef();
+                    if (entity.getId().isBlank()) {
+                        throw new IllegalArgumentException("Supplied entityRef requires an ID");
+                    }
+                    checkConfigRefKind("entityRef", entity, Kind.crawlEntity, true, update);
+                }
                 for (ConfigRef cr : object.getSeed().getJobRefList()) {
                     checkConfigRefKind("jobRef", cr, Kind.crawlJob, true, update);
                 }

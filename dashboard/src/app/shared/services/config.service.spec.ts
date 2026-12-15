@@ -4,7 +4,7 @@ import {EMPTY, of} from 'rxjs';
 import {ListRequest, UpdateRequest} from '../../../api/config/v1/config_pb';
 import {ConfigApiService} from '../../core';
 import {ConfigQuery} from '../func';
-import {BrowserScriptType, ConfigObject, Kind, Label, Role, robotsPolicies, RobotsPolicy} from '../models';
+import {BrowserScriptType, ConfigObject, ConfigRef, Kind, Label, Role, robotsPolicies, RobotsPolicy} from '../models';
 import {ConfigService} from './config.service';
 
 describe('ConfigService BrowserScript filtering', () => {
@@ -171,3 +171,27 @@ function browserScriptQuery(browserScriptType: BrowserScriptType | null): Config
 function politenessQuery(robotsPolicy: RobotsPolicy | null): ConfigQuery {
   return {...browserScriptQuery(null), kind: Kind.POLITENESSCONFIG, robotsPolicy};
 }
+
+describe('Seed assignment', () => {
+  it('omits an absent reference and records only real former entity IDs', () => {
+    const update = vi.fn((request: UpdateRequest) => of(request.listRequest.id.length));
+    TestBed.configureTestingModule({providers: [
+      ConfigService,
+      {provide: ConfigApiService, useValue: {update}},
+    ]});
+    const service = TestBed.inject(ConfigService);
+    const row = new ConfigObject({id: 'seed', kind: Kind.SEED});
+    const entity = new ConfigRef({kind: Kind.CRAWLENTITY, id: 'assigned'});
+    service.move(row, entity).subscribe();
+    expect(update.mock.calls[0][0].updateMask.paths).toEqual(['seed.entityRef']);
+    row.seed.entityRef = entity;
+    service.move(row, new ConfigRef({kind: Kind.CRAWLENTITY})).subscribe();
+    const request = update.mock.calls[1][0];
+    expect(request.updateMask.paths).toEqual(['seed.entityRef', 'meta.label+']);
+    expect(request.updateTemplate.meta.label[0]).toMatchObject({key: 'entityRef', value: 'assigned'});
+    expect(request.updateTemplate.spec.case).toEqual('seed');
+    if (request.updateTemplate.spec.case === 'seed') {
+      expect(request.updateTemplate.spec.value.entityRef).toBeUndefined();
+    }
+  });
+});

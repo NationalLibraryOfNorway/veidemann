@@ -45,6 +45,7 @@ export class MoveSeedDialogComponent {
 
   readonly search = new FormControl('', {nonNullable: true});
   readonly loading = signal(false);
+  readonly unassigned = new ConfigRef({kind: Kind.CRAWLENTITY});
   selectedEntity: ConfigObject | null = null;
 
   readonly entities$: Observable<ConfigObject[]> = this.search.valueChanges.pipe(

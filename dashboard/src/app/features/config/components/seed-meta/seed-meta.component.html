@@ -26,13 +26,16 @@
     </mat-error>
     }
 
-    @if (name.hasError('seedExistsOnEntity')) {
+    @if (!entityRef?.id && (name.hasError('seedExistsOnEntity') || name.hasError('seedExists'))) {
+      <mat-error i18n>A seed with the same domain already exists</mat-error>
+    }
+    @if (entityRef?.id && name.hasError('seedExistsOnEntity')) {
       <mat-error i18n="@@seedMetaUrlAlreadyExistOnEntityError">
       URL with the same domain already exists for this entity
     </mat-error>
     }
 
-    @if (name.hasError('seedExists')) {
+    @if (entityRef?.id && name.hasError('seedExists')) {
       <mat-error i18n="@@seedMetaUrlAlreadyExistsError">
       URL with the same domain already exists for another entity
     </mat-error>
@@ -73,13 +76,15 @@
     </div>
   }
 
-  @if (seedsOnOtherEntities.length && entityRef.id) {
+  @if (seedsOnOtherEntities.length) {
     <div class="duplicate-url-group" data-testid="seedExistsList">
-      <button mat-stroked-button type="button" data-testid="moveAllExistingSeedsToCurrentEntity"
-        (click)="onMoveSeedsToCurrentEntity(seedsOnOtherEntities)">
-        <mat-icon>swap_vert</mat-icon>
-        <span i18n="@@seedMetaMoveAllExistingSeedsToEntityButton">Move all to this entity</span>
-      </button>
+      @if (entityRef?.id) {
+        <button mat-stroked-button type="button" data-testid="moveAllExistingSeedsToCurrentEntity"
+          (click)="onMoveSeedsToCurrentEntity(seedsOnOtherEntities)">
+          <mat-icon>swap_vert</mat-icon>
+          <span i18n="@@seedMetaMoveAllExistingSeedsToEntityButton">Move all to this entity</span>
+        </button>
+      }
       @for (seed of seedsOnOtherEntities; track seed.id || seed.meta.name) {
         <div class="duplicate-url-row">
           <mat-chip-set>
@@ -92,20 +97,24 @@
               </button>
             </mat-chip>
           </mat-chip-set>
-          <a mat-icon-button
-            matTooltip="Go to entity with existing seed"
-            i18n-matTooltip="@@seedMetaGoToEntityWithExistingSeedButtonTooltip"
-            [routerLink]="['config','seed']"
-            [queryParams]="{entity_id: seed.seed.entityRef.id}">
-            <mat-icon>open_in_new</mat-icon>
-          </a>
-          <button mat-icon-button type="button"
-            (click)="onMoveSeedToCurrentEntity(seed)"
-            matTooltip="Move seed to this entity"
-            i18n-matTooltip="@@seedMetaMoveExistingSeedToEntityButtonTooltip"
-            data-testid="seedExistsListMoveSeedToEntityButton">
-            <mat-icon>swap_horiz</mat-icon>
-          </button>
+          @if (seed.seed.entityRef.id) {
+            <a mat-icon-button
+              matTooltip="Go to entity with existing seed"
+              i18n-matTooltip="@@seedMetaGoToEntityWithExistingSeedButtonTooltip"
+              [routerLink]="['/config','seed']"
+              [queryParams]="{entity_id: seed.seed.entityRef.id}">
+              <mat-icon>open_in_new</mat-icon>
+            </a>
+          }
+          @if (entityRef?.id) {
+            <button mat-icon-button type="button"
+              (click)="onMoveSeedToCurrentEntity(seed)"
+              matTooltip="Move seed to this entity"
+              i18n-matTooltip="@@seedMetaMoveExistingSeedToEntityButtonTooltip"
+              data-testid="seedExistsListMoveSeedToEntityButton">
+              <mat-icon>swap_horiz</mat-icon>
+            </button>
+          }
         </div>
       }
     </div>

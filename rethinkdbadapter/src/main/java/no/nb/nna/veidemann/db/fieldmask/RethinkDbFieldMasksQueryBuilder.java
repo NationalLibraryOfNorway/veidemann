@@ -213,7 +213,7 @@ public abstract class RethinkDbFieldMasksQueryBuilder<T extends MessageOrBuilder
                     pathElem.children.forEach(c -> innerBuildUpdateQuery(row, childQuery, c, object));
                 }
             } else {
-                updateQuery.put(pathElem.name, null);
+                updateQuery.put(pathElem.name, "seed.entityRef".equals(pathElem.fullName) ? r.literal() : null);
             }
         } else {
             updateQuery.put(pathElem.name, ProtoUtils.protoFieldToRethink(pathElem.descriptor, pathElem.getValue(object)));

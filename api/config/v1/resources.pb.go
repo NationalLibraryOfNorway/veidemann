@@ -1025,10 +1025,11 @@ func (*CrawlEntity) Descriptor() ([]byte, []int) {
 }
 
 type Seed struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EntityRef     *ConfigRef             `protobuf:"bytes,3,opt,name=entity_ref,json=entityRef,proto3" json:"entity_ref,omitempty"`
-	JobRef        []*ConfigRef           `protobuf:"bytes,5,rep,name=job_ref,json=jobRef,proto3" json:"job_ref,omitempty"`
-	Disabled      bool                   `protobuf:"varint,18,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional. Omit for an unassigned seed.
+	EntityRef     *ConfigRef   `protobuf:"bytes,3,opt,name=entity_ref,json=entityRef,proto3" json:"entity_ref,omitempty"`
+	JobRef        []*ConfigRef `protobuf:"bytes,5,rep,name=job_ref,json=jobRef,proto3" json:"job_ref,omitempty"`
+	Disabled      bool         `protobuf:"varint,18,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

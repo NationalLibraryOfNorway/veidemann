@@ -162,7 +162,7 @@
                     }
                   </ng-container>
                   <ng-container *appFilter="let row">
-                    @if (can('read', Kind[Kind.SEED])) {
+                    @if (row?.seed?.entityRef?.id && can('read', Kind[Kind.SEED])) {
                       <button mat-menu-item
                         (click)="onFilterByEntityRef(row)"
                         matTooltip="Show seeds with the same entity"

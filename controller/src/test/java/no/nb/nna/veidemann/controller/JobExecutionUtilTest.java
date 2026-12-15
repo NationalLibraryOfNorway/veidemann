@@ -136,6 +136,9 @@ class JobExecutionUtilTest {
                     .hasSize(4)
                     .containsOnlyKeys("bs1", "bs2", "bs3", "scp")
                     .containsValues(expected1, expected2, expected3, expected4);
+            seed.getSeedBuilder().clearEntityRef();
+            assertThat(JobExecutionUtil.GetScriptAnnotationOverridesForSeed(seed.build(), jobConfig.build(), jobAnnotations))
+                    .containsEntry("bs1", expected1).containsEntry("bs3", fromJob3);
         }
     }
 

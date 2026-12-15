@@ -229,7 +229,7 @@
             <span i18n="@@configMenuShowSeedsWithSameCrawlJob">Show seeds with the same crawl job</span>
           </a>
         }
-        @if (can('read', Kind[Kind.SEED])) {
+        @if (configObject.seed.entityRef.id && can('read', Kind[Kind.SEED])) {
           <a mat-menu-item [routerLink]="['../../seed']" [queryParams]="{entity_id: configObject.seed.entityRef.id}">
             <mat-icon>{{configKindIcon(Kind.SEED)}}</mat-icon>
             <span i18n="@@configMenuShowSeedsWithSameEntity">Show seeds with the same entity</span>

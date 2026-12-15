@@ -182,6 +182,12 @@ seed:
                                  id1 http://www.example.com                                              entityRef    false
 `},
 
+		{"Unassigned-table", args{format: "table", kind: "seed"},
+			&configV1.ConfigObject{Id: seed.Id, Meta: seed.Meta, Kind: seed.Kind, Spec: &configV1.ConfigObject_Seed{Seed: &configV1.Seed{}}},
+			`Id                                   Url                                      EntityId                             Disabled
+                                 id1 http://www.example.com                                                           false
+`},
+
 		{"Seed-template", args{format: "template", template: "ID: {{.Id}}, Url: {{.Meta.Name}}"},
 			seed,
 			`ID: id1, Url: http://www.example.com`},

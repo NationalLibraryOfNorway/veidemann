@@ -27,9 +27,7 @@ export class SeedUrlValidator {
   static createBackendValidator(configApiService: ConfigApiService) {
     return (entityRef: ConfigRef) => {
       return (control: AbstractControl): Observable<ValidationErrors | null> => {
-        if (!entityRef) {
-          return of({missingEntityRef: true});
-        }
+        const entityId = entityRef?.id || '';
         // split input urls by whitespace
         const urls: string[] = control.value.split(/\s+/).filter(url => !!url);
         return from(urls).pipe(
@@ -41,8 +39,8 @@ export class SeedUrlValidator {
             if (seeds.length === 0) {
               return null;
             }
-            const seedsOnSameDomain = seeds.filter(seed => seed.seed.entityRef.id === entityRef.id);
-            const seedsOnOtherDomain = seeds.filter(seed => seed.seed.entityRef.id !== entityRef.id);
+            const seedsOnSameDomain = seeds.filter(seed => seed.seed.entityRef.id === entityId);
+            const seedsOnOtherDomain = seeds.filter(seed => seed.seed.entityRef.id !== entityId);
             const validationErrors = Object.assign({},
               seedsOnOtherDomain.length ? {seedExists: seedsOnOtherDomain} : {},
               seedsOnSameDomain.length ? {seedExistsOnEntity: seedsOnSameDomain} : {});

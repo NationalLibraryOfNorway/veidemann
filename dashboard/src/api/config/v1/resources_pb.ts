@@ -257,6 +257,8 @@ export const CrawlEntitySchema: GenMessage<CrawlEntity> = /*@__PURE__*/
  */
 export type Seed = Message<"veidemann.api.config.v1.Seed"> & {
   /**
+   * Optional. Omit for an unassigned seed.
+   *
    * @generated from field: veidemann.api.config.v1.ConfigRef entity_ref = 3;
    */
   entityRef?: ConfigRef;

@@ -39,7 +39,7 @@
             </a>
           }
         }
-        @if (can('read', Kind[Kind.SEED])) {
+        @if (configObject.seed.entityRef.id && can('read', Kind[Kind.SEED])) {
           <a mat-list-item
             [routerLink]="['../../seed']"
             [queryParams]="{entity_id: configObject.seed.entityRef.id}"

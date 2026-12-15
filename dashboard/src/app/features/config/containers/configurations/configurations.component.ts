@@ -213,7 +213,7 @@ export class ConfigurationsComponent implements OnDestroy {
     this.showCreateButton = computed(() => {
       switch (this.currentKind()) {
         case Kind.SEED:
-          return this.entity() !== null;
+          return !this.entityId() || this.entity() !== null;
         case Kind.UNDEFINED:
           return false;
         default:
@@ -519,9 +519,9 @@ export class ConfigurationsComponent implements OnDestroy {
       : this.dataService.move(parcel.seed, parcel.entityRef))
       .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe(moved => {
-        if (this.hasCountAffectingFilter()) {
+        if (moved > 0) {
           this.dataSource.reload();
-          this.recount.next();
+          this.recountIfFiltered();
         }
         this.snackBarService.openSnackBar(moved + $localize`:@snackBarMessage.multipleMoved: configurations moved`);
       });

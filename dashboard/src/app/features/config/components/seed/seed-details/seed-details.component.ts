@@ -7,7 +7,6 @@ import {ConfigObject, ConfigRef, Kind, Meta} from '../../../../../shared/models'
 import {Subject} from 'rxjs';
 import {EffectiveScriptAnnotationsComponent} from '../effective-script-annotations/effective-script-annotations.component';
 import {Parcel, SeedMetaComponent} from '../../seed-meta/seed-meta.component';
-import {configRefIdRequired} from '../../../../../shared/validation/configref';
 import {MatIcon} from '@angular/material/icon';
 import {MatTooltip} from '@angular/material/tooltip';
 import {MatFormFieldModule} from '@angular/material/form-field';
@@ -88,9 +87,9 @@ export class SeedDetailsComponent implements OnChanges, OnDestroy {
 
   get canSave(): boolean {
     return !(
-      this.entityRef.get('id').hasError('required')
-      || this.meta.hasError('required')
+      this.meta.hasError('required')
       || this.meta.hasError('pattern')
+      || this.meta.hasError('invalidUrl')
       || this.meta.pending
     );
   }
@@ -191,7 +190,7 @@ export class SeedDetailsComponent implements OnChanges, OnDestroy {
       entityRef: this.fb.group({
         kind: '',
         id: '',
-      }, {validator: configRefIdRequired}),
+      }),
       jobRefListId: {value: [], disabled: false},
       meta: new Meta(),
     });

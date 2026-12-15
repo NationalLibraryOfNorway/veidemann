@@ -40,6 +40,9 @@
 
 <mat-dialog-actions align="end">
   <button mat-button type="button" mat-dialog-close><ng-container i18n="@@commonButtonCancel">CANCEL</ng-container></button>
+  @if (data.seed.seed.entityRef.id) {
+    <button mat-button type="button" [mat-dialog-close]="unassigned" i18n>Detach from entity</button>
+  }
   <button mat-raised-button type="button" color="primary"
     [disabled]="!selectedEntity"
     [mat-dialog-close]="result()"

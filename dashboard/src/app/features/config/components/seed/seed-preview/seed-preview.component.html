@@ -32,8 +32,10 @@
         <dd>
           @if (entity$ | async; as entity) {
             <a class="preview-link" [routerLink]="['/config', 'entity', entity.id]">{{entity.meta.name}}</a>
-          } @else {
+          } @else if (seed.seed.entityRef.id) {
             <span class="monospace">{{seed.seed.entityRef.id}}</span>
+          } @else {
+            <span i18n>Unassigned</span>
           }
         </dd>
       </div>

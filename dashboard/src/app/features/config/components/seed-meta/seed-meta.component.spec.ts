@@ -162,6 +162,17 @@ describe('SeedMetaComponent', () => {
             expect(await nameFormField.getTextErrors()).toContain('Contains invalid URL(s): http://');
         });
 
+        it('warns about matching hosts without offering to move to an absent entity', async () => {
+            configApiServiceSpy.list.mockReturnValue(exampleMatchingSeeds);
+            component.entityRef = new ConfigRef();
+            component.updateForm(new Meta());
+            await nameInput.setValue('nb.no');
+            await nameInput.blur();
+            expect(await nameFormField.getTextErrors()).toContain('A seed with the same domain already exists');
+            expect(fixture.nativeElement.querySelector('[data-testid="seedExistsListMoveSeedToEntityButton"]')).toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="moveAllExistingSeedsToCurrentEntity"]')).toBeNull();
+        });
+
         it('should warn that similar seeds already exists', async () => {
             configApiServiceSpy.list.mockReturnValue(exampleMatchingSeeds);
             component.entityRef = exampleMatchingSeeds[0].seed.entityRef;

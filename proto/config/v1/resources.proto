@@ -76,6 +76,7 @@ message CrawlEntity {
 }
 
 message Seed {
+    // Optional. Omit for an unassigned seed.
     veidemann.api.config.v1.ConfigRef entity_ref = 3;
     repeated veidemann.api.config.v1.ConfigRef job_ref = 5;
     bool disabled = 18;

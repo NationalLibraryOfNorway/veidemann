@@ -2,10 +2,12 @@
     @case (Kind.SEED) {
       <mat-nav-list>
         <div mat-subheader>Entity</div>
-        <a mat-list-item
-          [routerLink]="['/config', 'entity', configObject.seed.entityRef.id]">
-          <mat-icon matListItemIcon>business</mat-icon>
-        {{configObject.seed.entityRef | getConfigRefName | async}}</a>
+        @if (configObject.seed.entityRef.id) {
+          <a mat-list-item
+            [routerLink]="['/config', 'entity', configObject.seed.entityRef.id]">
+            <mat-icon matListItemIcon>business</mat-icon>
+          {{configObject.seed.entityRef | getConfigRefName | async}}</a>
+        } @else { <span i18n>Unassigned</span> }
         @if (configObject.seed.jobRefList.length > 0 && can('read', Kind[Kind.CRAWLJOB])) {
           <div mat-subheader>Crawljobs</div>
           @for (crawlJob of configObject.seed.jobRefList; track crawlJob) {

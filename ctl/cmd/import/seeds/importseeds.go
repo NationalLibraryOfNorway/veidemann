@@ -58,7 +58,7 @@ func NewCmd() *cobra.Command {
 
 {"entityName":"foo","uri":"https://www.example.com/","entityDescription":"desc","entityLabel":[{"key":"foo","value":"bar"}],"seedLabel":[{"key":"foo","value":"bar"},{"key":"foo2","value":"bar"}],"seedDescription":"foo"}
 
-Every record must be formatted on a single line.
+Every record must be formatted on a single line. Omit entityId and entityName for an unassigned seed.
 
 
 `,
@@ -200,7 +200,7 @@ func run(o *options) error {
 
 		var entity *configV1.ConfigObject
 
-		if sd.EntityId == "" {
+		if sd.EntityId == "" && sd.EntityName != "" {
 			entityIds, err := entityDb.Get(sd.EntityName)
 			if err != nil {
 				return fmt.Errorf("failed to get entity: %w", err)

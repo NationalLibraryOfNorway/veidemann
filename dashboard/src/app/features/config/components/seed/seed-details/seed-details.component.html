@@ -30,7 +30,7 @@
             <mat-label i18n="@@metaEntityIdInputLabel">
               Entity Id
             </mat-label>
-            <input matInput formControlName="id"
+            <input matInput formControlName="id" placeholder="Unassigned" i18n-placeholder
               readonly>
             @if (configObject.id && canEdit) {
               <button mat-icon-button matSuffix type="button"
@@ -40,9 +40,6 @@
                 <mat-icon>swap_horiz</mat-icon>
               </button>
             }
-            <mat-error>
-              Reference to entity is required
-            </mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label i18n="@@crawlJobDropdownLabel">

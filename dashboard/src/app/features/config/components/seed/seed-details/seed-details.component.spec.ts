@@ -100,3 +100,32 @@ describe('SeedDetailsComponent form', () => {
     expect(await checkbox.isChecked()).toBe(true);
   });
 });
+
+describe('Unassigned seed creation', () => {
+  it('saves multiple URLs with an absent entity and preserves jobs', async () => {
+    await TestBed.configureTestingModule({
+      imports: [SeedDetailsComponent],
+      providers: [
+        {provide: AuthService, useValue: {canUpdate: () => true}},
+        {provide: MatDialog, useValue: {}},
+      ],
+    }).overrideComponent(SeedDetailsComponent, {set: {template: ''}}).compileComponents();
+    const component = TestBed.createComponent(SeedDetailsComponent).componentInstance;
+    const config = new ConfigObject({kind: Kind.SEED,
+      meta: new Meta({name: 'https://a.example/ https://b.example/'}),
+      seed: new Seed({jobRefList: [new ConfigRef({kind: Kind.CRAWLJOB, id: 'job'})]})});
+    component.configObject = config;
+    component.ngOnChanges({configObject: new SimpleChange(null, config, true)});
+    expect(component.form.valid).toBe(true);
+    expect(component.canSave).toBe(true);
+    const saved = vi.fn();
+    component.saveMultiple.subscribe(saved);
+    component.onSave();
+    const rows: ConfigObject[] = saved.mock.calls[0][0];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(Seed.toProto(row.seed).entityRef).toBeUndefined();
+      expect(row.seed.jobRefList[0].id).toBe('job');
+    }
+  });
+});

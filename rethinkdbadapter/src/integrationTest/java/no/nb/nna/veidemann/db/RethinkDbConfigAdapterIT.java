@@ -764,4 +764,39 @@ public class RethinkDbConfigAdapterIT extends AbstractRethinkDbIntegrationTest {
         response = configAdapter.getLogConfig();
         assertThat(response).isEqualTo(logLevels);
     }
+
+    @Test
+    public void testSeedOptionalEntityAndDetachment() throws Exception {
+        var entity = configAdapter.saveConfigObject(createConfBuilder(crawlEntity, "Optional").build());
+        var label = Label.newBuilder().setKey("source").setValue("kept").build();
+        var builder = createConfBuilder(seed, "https://unassigned.example/", label);
+        var job = ApiTools.refForConfig(crawlJob1);
+        builder.getSeedBuilder().addJobRef(job);
+        var saved = configAdapter.saveConfigObject(builder.build());
+        assertThat(saved.getSeed().hasEntityRef()).isFalse();
+        var ref = ApiTools.refForConfig(saved);
+        var update = UpdateRequest.newBuilder();
+        update.getListRequestBuilder().setKind(seed).addId(saved.getId());
+        update.getUpdateMaskBuilder().addPaths("seed.entityRef");
+        var spec = update.getUpdateTemplateBuilder().setKind(seed).getSeedBuilder();
+        spec.setEntityRef(ApiTools.refForConfig(entity));
+        assertThat(configAdapter.updateConfigObjects(update.build()).getUpdated()).isOne();
+        assertThat(configAdapter.getConfigObject(ref).getSeed().hasEntityRef()).isTrue();
+        assertThatExceptionOfType(DbQueryException.class).isThrownBy(() -> configAdapter.deleteConfigObject(entity));
+        spec.clearEntityRef();
+        update.getUpdateMaskBuilder().addPaths("meta.label+");
+        update.getUpdateTemplateBuilder().getMetaBuilder().addLabelBuilder().setKey("entityRef").setValue(entity.getId());
+        assertThat(configAdapter.updateConfigObjects(update.build()).getUpdated()).isOne();
+        var detached = configAdapter.getConfigObject(ref);
+        assertThat(detached.getSeed().hasEntityRef()).isFalse();
+        assertThat(detached.getSeed().getJobRefList()).containsExactly(job);
+        assertThat(detached.getMeta().getLabelList()).contains(label).hasSize(2);
+        assertThat(configAdapter.deleteConfigObject(entity).getDeleted()).isTrue();
+        var invalid = detached.toBuilder();
+        for (ConfigRef bad : new ConfigRef[]{job, ApiTools.refForConfig(entity), ConfigRef.getDefaultInstance()}) {
+            invalid.getSeedBuilder().setEntityRef(bad);
+            assertThatExceptionOfType(IllegalArgumentException.class)
+                    .isThrownBy(() -> configAdapter.saveConfigObject(invalid.build()));
+        }
+    }
 }

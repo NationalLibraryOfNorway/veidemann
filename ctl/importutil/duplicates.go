@@ -135,14 +135,17 @@ func (d SeedReporter) Report(w io.Writer) error {
 				EntityId:        seed.GetSeed().GetEntityRef().GetId(),
 			}
 			rec.Seeds = append(rec.Seeds, sr)
+			if sr.EntityId == "" {
+				continue
+			}
 
 			entity, err := d.Client.GetConfigObject(context.Background(), seed.GetSeed().GetEntityRef())
 			if err != nil {
 				l.Warn("failed to get entity from Veidemann", "error", err, "key", rec.Host, "entityId", sr.EntityId)
 				continue
 			}
-			sr.EntityName = entity.GetMeta().GetName()
-			sr.EntityDescription = entity.GetMeta().GetDescription()
+			rec.Seeds[len(rec.Seeds)-1].EntityName = entity.GetMeta().GetName()
+			rec.Seeds[len(rec.Seeds)-1].EntityDescription = entity.GetMeta().GetDescription()
 		}
 
 		b, err := json.Marshal(rec)

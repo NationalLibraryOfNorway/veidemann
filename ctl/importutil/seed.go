@@ -38,6 +38,10 @@ func (sd *SeedDesc) ToEntity() *configV1.ConfigObject {
 }
 
 func (sd *SeedDesc) ToSeed() *configV1.ConfigObject {
+	var entity *configV1.ConfigRef
+	if sd.EntityId != "" {
+		entity = &configV1.ConfigRef{Kind: configV1.Kind_crawlEntity, Id: sd.EntityId}
+	}
 	return &configV1.ConfigObject{
 		ApiVersion: "v1",
 		Kind:       configV1.Kind_seed,
@@ -48,11 +52,8 @@ func (sd *SeedDesc) ToSeed() *configV1.ConfigObject {
 		},
 		Spec: &configV1.ConfigObject_Seed{
 			Seed: &configV1.Seed{
-				EntityRef: &configV1.ConfigRef{
-					Kind: configV1.Kind_crawlEntity,
-					Id:   sd.EntityId,
-				},
-				JobRef: sd.CrawlJobRef,
+				EntityRef: entity,
+				JobRef:    sd.CrawlJobRef,
 			},
 		},
 	}
