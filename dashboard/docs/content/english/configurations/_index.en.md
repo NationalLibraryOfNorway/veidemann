@@ -16,7 +16,7 @@ A more in-depth description can be found be navigating to the page for the speci
 
 Config                                 | Description
 ---------------------------------------|--------------------------------------------------------------------------------
-[Entities/Seeds](entities-and-seeds)   |  Administrate and configure web pages to harvest.
+[Entities](entity) and [Seeds](seed)   |  Administrate and configure web pages to harvest.
 [Crawljobs](crawljob)                  |  Define jobs used for harvesting.
 [Schedule](schedule)                   |  Create time-based job schedules used by crawljobs.
 [Crawlconfig](crawlconfig)             |  Settings for the crawler. Crawlconfig is used by crawljobs.

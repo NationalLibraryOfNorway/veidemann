@@ -1,0 +1,59 @@
+<section [attr.aria-busy]="busy()">
+  <h1 i18n>Discovered seeds</h1>
+  <p i18n>Out-of-scope sites, newest first. Create seeds from selected sites to make them available for crawling.</p>
+  <form (ngSubmit)="load()">
+    <mat-form-field subscriptSizing="dynamic" appearance="outline">
+      <mat-label i18n>Exact hostname</mat-label>
+      <input matInput name="hostname" [disabled]="busy()" [(ngModel)]="hostname" placeholder="example.org">
+    </mat-form-field>
+    <button mat-flat-button [disabled]="busy()" i18n>Find</button>
+    <button mat-button type="button" [disabled]="busy()" (click)="hostname = ''; load()" i18n>Latest</button>
+  </form>
+  <div class="actions">
+    @if (canCreate || canDelete) {
+      <mat-checkbox [checked]="rows().length > 0 && selected.size === rows().length"
+        [indeterminate]="selected.size > 0 && selected.size < rows().length" [disabled]="busy() || !rows().length"
+        (change)="toggle(rows(), $event.checked)" i18n>Select page</mat-checkbox>
+    }
+    @if (canCreate) {
+      <button mat-flat-button [disabled]="busy() || !selected.size" (click)="act('create')" i18n>Create seeds ({{selected.size}})</button>
+    }
+    @if (canDelete) {
+      <button mat-button [disabled]="busy() || !selected.size" (click)="act('delete')" i18n>Delete</button>
+    }
+    <span role="status">{{message()}}</span>
+  </div>
+  @if (created().length) {
+    <details>
+      <summary i18n>Created seeds ({{created().length}})</summary>
+      @for (item of created(); track item.id) {
+        <a [routerLink]="['/config', 'seed', item.id]">{{item.meta.name}}</a>
+      }
+    </details>
+  }
+  @for (seed of rows(); track seed.id) {
+    <article>
+      @if (canCreate || canDelete) {
+        <mat-checkbox [aria-label]="seed.meta.name" [checked]="selected.has(seed.id)"
+          [disabled]="busy()" (change)="toggle([seed], $event.checked)" />
+      }
+      <div>
+        <details>
+          <summary>{{seed.meta.name}} <time>{{timestampDate(seed.meta.created) | date:'medium'}}</time></summary>
+          <dl>
+            @for (label of seed.meta.label; track label.key) {
+              <dt>{{label.key}}</dt><dd>{{label.value}}</dd>
+            }
+          </dl>
+        </details>
+        @if (errors.get(seed.id); as error) {
+          <p role="alert">{{error}}</p>
+        }
+      </div>
+    </article>
+  }
+  <nav>
+    <button mat-button [disabled]="busy() || !history.length" (click)="load('back')" i18n>Newer</button>
+    <button mat-button [disabled]="busy() || !next" (click)="load('next')" i18n>Older</button>
+  </nav>
+</section>

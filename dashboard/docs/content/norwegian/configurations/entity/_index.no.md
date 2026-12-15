@@ -32,7 +32,7 @@ seeds tilknyttet entiteten.
 
 ##### Opprette ny seed {#entity-add-seed}
 ---------------------
-Siden en seed må ha en referanse til en entitet, er starten for å legge til en ny seed gjort fra denne siden.
+Du kan opprette en seed fra en entitet for å knytte dem sammen. Du kan også opprette seeds uten entitet fra [seedlisten](../seed).
 Start med å finne entiteten i listen over tilgjengelige entiteter som du vil koble den nye seeden til.
 Eksisterer ikke entiten, kan den opprettes ved å trykke på *opprett ny* knappen øverst i menyen.
 Hold musepekeren over ønsket entitet og trykk på knappen med plussymbolet for opprette den nye seeden. 

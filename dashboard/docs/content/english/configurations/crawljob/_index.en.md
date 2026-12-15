@@ -4,7 +4,7 @@ weight: 3
 ---
 
 {{% notice info %}}
-Used by [seeds](../entities-and-seeds#seed)
+Used by [seeds](../seed)
 {{% /notice %}}
 
 Crawljob is used for define a job for harvesting. In addition to the parameters shown in the table below, 

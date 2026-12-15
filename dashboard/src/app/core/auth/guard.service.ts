@@ -49,6 +49,8 @@ export class GuardService implements CanActivate {
         return of(ability.can('read', Kind[Kind.CRAWLJOB]));
       case 'entity':
         return of(ability.can('read', Kind[Kind.CRAWLENTITY]));
+      case 'discovered':
+        return of(ability.can('read', Kind[Kind.SEED]) || ability.can('read', 'discovered'));
       case 'seed':
         return of(ability.can('read', Kind[Kind.SEED]));
       case 'politenessconfig':

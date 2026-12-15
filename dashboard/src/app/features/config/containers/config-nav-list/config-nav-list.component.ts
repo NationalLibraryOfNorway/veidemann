@@ -11,6 +11,7 @@ import {configKindIcon} from '../../func/config-kind-icon';
 
 interface ConfigDestination {
   readonly kind: Kind;
+  readonly path?: string;
   readonly label: string;
 }
 
@@ -43,6 +44,7 @@ export class ConfigNavListComponent extends NavigationListComponent {
       destinations: [
         {kind: Kind.CRAWLENTITY, label: $localize`:@@configurationSidebarMenuEntity:Entity`},
         {kind: Kind.SEED, label: $localize`:@@configurationSidebarMenuSeed:Seed`},
+        {kind: Kind.SEED, path: 'discovered', label: $localize`Discovered seeds`},
       ],
     },
     {
@@ -99,6 +101,7 @@ export class ConfigNavListComponent extends NavigationListComponent {
   }
 
   visibleDestinations(group: ConfigDestinationGroup): readonly ConfigDestination[] {
-    return group.destinations.filter(destination => this.can('read', Kind[destination.kind]));
+    return group.destinations.filter(destination => this.can('read', Kind[destination.kind])
+      || (destination.path && this.can('read', destination.path)));
   }
 }

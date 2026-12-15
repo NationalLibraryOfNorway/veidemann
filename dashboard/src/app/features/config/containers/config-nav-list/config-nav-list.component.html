@@ -27,12 +27,12 @@
           <section class="destination-group">
             <h2>{{group.label}}</h2>
             <nav class="destination-grid" [attr.aria-label]="group.label">
-              @for (destination of destinations; track destination.kind) {
-                <a class="destination-link" [routerLink]="['/config', ConfigPath[destination.kind]]">
+              @for (destination of destinations; track destination.path || destination.kind) {
+                <a class="destination-link" [routerLink]="['/config', destination.path || ConfigPath[destination.kind]]">
                   <mat-card class="destination-card" appearance="outlined">
                     <mat-card-header>
                       <div mat-card-avatar class="config-kind-avatar">
-                        <mat-icon aria-hidden="true">{{configKindIcon(destination.kind)}}</mat-icon>
+                        <mat-icon aria-hidden="true">{{destination.path ? 'travel_explore' : configKindIcon(destination.kind)}}</mat-icon>
                       </div>
                       <mat-card-title>{{destination.label}}</mat-card-title>
                     </mat-card-header>

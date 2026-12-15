@@ -59,7 +59,8 @@ describe('ConfigNavListComponent', () => {
     expect(artworkCard.querySelector('source')?.getAttribute('srcset'))
       .toBe('public/logo/veidemann_horizontal_white.png');
     expect(groupHeadings).toEqual(['Crawl targets']);
-    expect(links.length).toBe(1);
+    expect(links.length).toBe(2);
+    expect(links[1].getAttribute('href')).toBe('/config/discovered');
     expect(links[0].getAttribute('href')).toBe('/config/seed');
     expect(links[0].textContent).toContain('Seed');
     const avatar = links[0].querySelector('div[mat-card-avatar]') as HTMLElement;
@@ -101,7 +102,7 @@ describe('ConfigNavListComponent', () => {
 
     expect(groups.map(group => group.querySelector('h2').textContent.trim()))
       .toEqual(['Crawl targets', 'Crawl setup', 'Access management']);
-    expect(groupLinks(groups[0])).toEqual(['Entity', 'Seed']);
+    expect(groupLinks(groups[0])).toEqual(['Entity', 'Seed', 'Discovered seeds']);
     expect(groupLinks(groups[1])).toEqual([
       'Crawl jobs',
       'Schedule',

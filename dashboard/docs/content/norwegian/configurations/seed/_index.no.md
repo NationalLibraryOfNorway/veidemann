@@ -3,7 +3,7 @@ title: "Seed"
 weight: 2
 ---
 
-En seed beskriver ett nettsted som Veidemann skal høste, og må være tilknyttet en [entitet](../entity). 
+En seed beskriver et nettsted som Veidemann skal høste. Tilknytning til en [entitet](../entity) er valgfri.
 Den består av [metadata](../#veidemann-meta), men i denne implementasjonen er navn byttet ut med URL. 
 Ellers består en seed av feltene:
   
@@ -63,8 +63,7 @@ Feltet kan enten fylles inn manuelt, eller automatisk ved å følge snarveien
     
 #### Opprette en ny seed
 --------------------------
-Siden en seed må være tilknyttet en entitet, må en seed opprettes fra en entitet som beskrevet 
-[her](../entity/#entity-add-seed).
+Opprett én eller flere seeds direkte i seedlisten uten entitetsfilter for å la dem stå uten entitet. Du kan også opprette dem [fra en entitet](../entity/#entity-add-seed). En seed uten entitet kan brukes i høstejobber og høstes manuelt. Da gjelder innstillingene fra jobben og seeden uten overstyringer fra en entitet.
 
 
 ##### Validering av URL
@@ -102,3 +101,27 @@ og på den måten gi høsteren en [crawlconfig](../crawlconfig).
 
  
 
+
+#### Koble en seed til eller fra en entitet
+
+Lagre eller forkast endringer før du bruker flytteknappen. Du kan velge en ny
+entitet eller koble seeden fra den nåværende entiteten. Høstejobbene beholdes.
+ID-en til den forrige entiteten lagres som en etikett.
+
+#### Oppdagede seeds
+
+Under **Discovered seeds** vises nettsteder som er oppdaget utenfor avgrensningen
+til en høsting. De nyeste vises først. Søk på et eksakt vertsnavn eller åpne
+en rad for å se hvor nettstedet ble oppdaget.
+
+Velg én eller flere rader og trykk på **Create seeds**. Du kan velge entitet
+og høstejobber for hele utvalget. Hver seed får en ny ID, selv om vertsnavnet
+finnes fra før. Lagring starter ingen høsting.
+
+Har du rett til å slette oppdagelser, fjernes raden etter vellykket lagring.
+Ellers vises den igjen når du oppdaterer listen. En feil under opprydding
+påvirker ikke lagrede seeds. Hvis du mangler bekreftelse på lagring, bør du
+sjekke seedlisten før du prøver igjen for å unngå duplikater.
+
+**Delete** fjerner oppdagelsen uten å endre konfigurerte seeds.
+Nettstedet kan oppdages på nytt.
