@@ -26,11 +26,11 @@ Treat the repository as a collection of independent build units. Do not assume o
 
 ## Tooling
 
-Read [docs/agents/tools.md](docs/agents/tools.md) before running repository
-commands.
+Consult [the tooling reference](docs/agents/tools.md) when choosing a tool.
 
-Use repository-provided wrappers and task runners instead of invoking underlying
-tools directly. Do not install global dependencies.
+Use repository-provided wrappers and task runners where available. Otherwise,
+follow the documented commands for the module or manifest you are working on.
+Do not install global dependencies.
 
 ## Build And Test Commands
 
@@ -56,7 +56,7 @@ If a change spans multiple Go modules, test each affected module separately.
 
 - `cd dashboard && npm run build`
 - `cd dashboard && npm run lint`
-- `cd dashboard && npm run test:chromium`
+- `cd dashboard && npm test -- --watch=false`
 
 ### Kubernetes Manifests
 
