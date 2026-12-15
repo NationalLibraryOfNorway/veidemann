@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/NationalLibraryOfNorway/veidemann/api v1.7.0
 	github.com/google/uuid v1.6.0
-	github.com/nationallibraryofnorway/gowarc/v4 v4.0.1
+	github.com/nationallibraryofnorway/gowarc/v4 v4.1.0
 	github.com/nationallibraryofnorway/whatwg-url v0.9.1
 	github.com/olric-data/olric v0.8.0
 	github.com/spf13/pflag v1.1.0
@@ -32,16 +32,16 @@ require (
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/logutils v1.0.0 // indirect
 	github.com/hashicorp/memberlist v0.7.0 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
-	github.com/miekg/dns v1.1.73 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
+	github.com/miekg/dns v1.1.74 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/redis/go-redis/v9 v9.24.0 // indirect
+	github.com/redis/go-redis/v9 v9.24.1 // indirect
 	github.com/rogpeppe/go-internal v1.14.1 // indirect
 	github.com/sagikazarmark/locafero v0.12.0 // indirect
 	github.com/sean-/seed v0.0.0-20170313163322-e2103e2c3529 // indirect
-	github.com/spf13/afero v1.15.0 // indirect
+	github.com/spf13/afero v1.16.1 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/tidwall/btree v1.8.2 // indirect
