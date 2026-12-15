@@ -39,7 +39,11 @@ type RenderResult struct {
 	PageFetchTimeMs int64
 }
 
-// type FetchFunc func(context.Context, *frontierV1.QueuedUri, *configV1.ConfigObject) (*RenderResult, error)
+func observePageFetch(milliseconds int64) {
+	if milliseconds > 0 {
+		metrics.PageFetchSeconds.Observe(float64(milliseconds) / 1000)
+	}
+}
 
 type Frontier interface {
 	GetNextPage(context.Context) (*frontierV1.PageHarvestSpec, error)
@@ -109,10 +113,7 @@ func (f *frontier) PageCompleted(ctx context.Context, phs *frontierV1.PageHarves
 	span.SetTag("harvest.bytes_downloaded", renderResult.BytesDownloaded)
 	span.SetTag("harvest.outlinks", len(renderResult.Outlinks))
 
-	// update metrics
-	if renderResult.PageFetchTimeMs > 0 {
-		metrics.PageFetchSeconds.Observe(float64(renderResult.PageFetchTimeMs / 1000))
-	}
+	observePageFetch(renderResult.PageFetchTimeMs)
 
 	// send harvest metrics
 	if err := stream.Send(&frontierV1.PageHarvest{
