@@ -154,12 +154,16 @@ func harvestAutoAttach() target.SetAutoAttachParams {
 // configureHarvestTarget gives root and child targets the same attempt identity.
 // Child targets remain paused until this succeeds.
 func (sess *Session) configureHarvestTarget(ctx context.Context) error {
-	return chromedp.Do(ctx,
-		cdpAction(network.Enable, network.EnableParams{}),
-		cdpAction(network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true}),
-		cdpAction(network.SetExtraHTTPHeaders, network.SetExtraHTTPHeadersParams{Headers: network.Headers{constants.HeaderAttemptId: sess.attemptID}}),
-		cdpAction(target.SetAutoAttach, harvestAutoAttach()),
-	)
+	if err := targetStep(ctx, network.Enable, network.EnableParams{}); err != nil {
+		return err
+	}
+	if err := targetStep(ctx, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true}); err != nil {
+		return err
+	}
+	if err := targetStep(ctx, network.SetExtraHTTPHeaders, network.SetExtraHTTPHeadersParams{Headers: network.Headers{constants.HeaderAttemptId: sess.attemptID}}); err != nil {
+		return err
+	}
+	return targetStep(ctx, target.SetAutoAttach, harvestAutoAttach())
 }
 
 // No request registry is needed: the frame identity travels with the HTTP request.

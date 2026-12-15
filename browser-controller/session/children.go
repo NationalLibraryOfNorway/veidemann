@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/NationalLibraryOfNorway/veidemann/recorderproxy/constants"
 	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
@@ -75,34 +73,25 @@ func (sess *Session) onTargetAttached(ctx context.Context, ev *target.EventAttac
 	go sess.setupChild(child)
 }
 
-func childStep[P, R any](ctx context.Context, command cdp.Command[P, R], params P) error {
+func targetStep[P, R any](ctx context.Context, command cdp.Command[P, R], params P) error {
 	_, err := callTarget(ctx, command, params)
 	return err
 }
 
 func (sess *Session) configureChild(ctx context.Context, child *childSession) error {
-	if err := childStep(ctx, network.Enable, network.EnableParams{}); err != nil {
-		return err
-	}
-	if err := childStep(ctx, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true}); err != nil {
-		return err
-	}
-	if err := childStep(ctx, network.SetExtraHTTPHeaders, network.SetExtraHTTPHeadersParams{Headers: network.Headers{constants.HeaderAttemptId: sess.attemptID}}); err != nil {
-		return err
-	}
-	if err := childStep(ctx, target.SetAutoAttach, harvestAutoAttach()); err != nil {
+	if err := sess.configureHarvestTarget(ctx); err != nil {
 		return err
 	}
 	if child.info.Type == "iframe" || child.info.Type == "page" {
-		if err := childStep(ctx, page.Enable, page.EnableParams{}); err != nil {
+		if err := targetStep(ctx, page.Enable, page.EnableParams{}); err != nil {
 			return err
 		}
-		if err := childStep(ctx, page.SetLifecycleEventsEnabled, page.SetLifecycleEventsEnabledParams{Enabled: true}); err != nil {
+		if err := targetStep(ctx, page.SetLifecycleEventsEnabled, page.SetLifecycleEventsEnabledParams{Enabled: true}); err != nil {
 			return err
 		}
 	}
 	if child.paused {
-		return childStep(ctx, runtime.RunIfWaitingForDebugger, cdp.Empty{})
+		return targetStep(ctx, runtime.RunIfWaitingForDebugger, cdp.Empty{})
 	}
 	return nil
 }
