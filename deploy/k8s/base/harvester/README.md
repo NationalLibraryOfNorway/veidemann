@@ -66,14 +66,17 @@ For a staged rollout, verify that:
 
 ## Recorder-owned attempts
 
-Deploy browser-controller 0.11.0 and recorderproxy 0.10.0 together. Both the
-recorder sidecar and the certificate generator use the recorderproxy image.
+Deploy browser-controller and recorderproxy together using the image tags in
+[deployment.yaml](deployment.yaml). The recorder sidecar and certificate
+generator use the same recorderproxy image.
 Include robots-evaluator 0.13.0 and Frontier 0.21.5 in the cutover. The robots
 recording budget is 30 seconds per refresh and Frontier allows 60 seconds per
 evaluator call.
 
-The Go services use published modules. Browser-controller consumes
-`recorderproxy/v0.10.0` and the recorder contract is in `api/v1.6.0`.
+The [browser-controller Go dependencies](../../../../browser-controller/go.mod)
+pin the recorderproxy library and API used at build time. The recorder sidecar
+has its own image version.
+
 Build individual images from the repository root with service-local contexts:
 
 ```sh
