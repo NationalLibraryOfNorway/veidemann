@@ -28,6 +28,7 @@ import (
 	"github.com/NationalLibraryOfNorway/veidemann/ctl/cmd/logconfig"
 	"github.com/NationalLibraryOfNorway/veidemann/ctl/cmd/login"
 	"github.com/NationalLibraryOfNorway/veidemann/ctl/cmd/logout"
+	"github.com/NationalLibraryOfNorway/veidemann/ctl/cmd/oosseeds"
 	"github.com/NationalLibraryOfNorway/veidemann/ctl/cmd/pause"
 	"github.com/NationalLibraryOfNorway/veidemann/ctl/cmd/report"
 	"github.com/NationalLibraryOfNorway/veidemann/ctl/cmd/run"
@@ -82,6 +83,7 @@ func NewRootCmd() *cobra.Command {
 	})
 	cmd.AddCommand(report.NewCmd())    // report
 	cmd.AddCommand(importcmd.NewCmd()) // import
+	cmd.AddCommand(oosseeds.Export(), oosseeds.Purge())
 
 	cmd.AddGroup(&cobra.Group{
 		ID:    "run",
