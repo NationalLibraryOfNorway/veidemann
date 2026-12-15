@@ -12,8 +12,8 @@ github.com/NationalLibraryOfNorway/veidemann/api v1.7.0 h1:32+tfz7MbJe4crTzbngHJ
 github.com/NationalLibraryOfNorway/veidemann/api v1.7.0/go.mod h1:JQs3rxmpH0fGaiuMpDuLJDtKxIQWejqV2NeIYEfOV0E=
 github.com/NationalLibraryOfNorway/veidemann/log-service v0.8.9 h1:2uBI9IHG21aWMPPiC2g49zsVuOQU3+0kVAaU3aCCSDw=
 github.com/NationalLibraryOfNorway/veidemann/log-service v0.8.9/go.mod h1:1645ZPwMo9mHinpxdNNyumy8lY/ahHJi7gZgfWZSg3o=
-github.com/NationalLibraryOfNorway/veidemann/recorderproxy v0.10.0 h1:rsLpc9JKRDq61GdDPM5lilrjNXdI+uZJW3jiabNNpXw=
-github.com/NationalLibraryOfNorway/veidemann/recorderproxy v0.10.0/go.mod h1:pVLuxR03cWAagDM+kFNl8c/g7ENtm/VFucmRD2wVgt4=
+github.com/NationalLibraryOfNorway/veidemann/recorderproxy v0.10.1 h1:8YALtTLvLbc5asTaIipjpMZi7sa4ySPwjPGaP20YWHQ=
+github.com/NationalLibraryOfNorway/veidemann/recorderproxy v0.10.1/go.mod h1:nlnSk3jJGHYteaEZrfczHOcYt/6Rmk5k9awBrOoBY0Q=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/bitly/go-hostpool v0.1.0 h1:XKmsF6k5el6xHG3WPJ8U0Ku/ye7njX7W81Ng7O2ioR0=
