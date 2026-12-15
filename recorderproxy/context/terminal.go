@@ -105,13 +105,23 @@ func (rc *RecordContext) coordinateTerminal(terminal terminalRequest) (bool, err
 		cl = &logV1.CrawlLog{}
 	}
 
+	terminalErr = rc.finishContentWriter(terminal, cl)
+	rc.completeTransfer(terminal, cl, terminalErr)
+
+	if terminal.originalErr != nil {
+		return true, terminal.originalErr
+	}
+	return true, terminalErr
+}
+
+func (rc *RecordContext) finishContentWriter(terminal terminalRequest, cl *logV1.CrawlLog) error {
 	if terminal.sendMeta {
 		reply, err := rc.terminateContentWriter(true, "")
 		if err == nil {
 			err = applyContentWriterReply(cl, reply, terminal.responseRecNum, terminal.responseSize, terminal.blockDigest)
 		}
 		if err != nil {
-			terminalErr = rperrors.WrapInternalError(
+			return rperrors.WrapInternalError(
 				err,
 				rperrors.RuntimeException,
 				"Error writing to content writer",
@@ -122,7 +132,7 @@ func (rc *RecordContext) coordinateTerminal(terminal terminalRequest) (bool, err
 		_, err := rc.terminateContentWriter(false, terminal.cancelMessage)
 		if err != nil {
 			LogWithContext(rc.ctx, "content_writer").WithError(err).Warn("ContentWriter cancellation failed")
-			terminalErr = rperrors.WrapInternalError(
+			return rperrors.WrapInternalError(
 				err,
 				rperrors.RuntimeException,
 				"Error canceling content writer",
@@ -130,7 +140,12 @@ func (rc *RecordContext) coordinateTerminal(terminal terminalRequest) (bool, err
 			)
 		}
 	}
+	return nil
+}
 
+// Keep the original resource failure in the crawl log. A writer failure takes
+// precedence over a browser cancellation and always fails the harvest.
+func (rc *RecordContext) completeTransfer(terminal terminalRequest, cl *logV1.CrawlLog, terminalErr error) {
 	authoritativeErr := terminal.originalErr
 	if authoritativeErr == nil || (terminalErr != nil && rperrors.Code(authoritativeErr) == rperrors.CanceledByBrowser) {
 		authoritativeErr = terminalErr
@@ -155,11 +170,6 @@ func (rc *RecordContext) coordinateTerminal(terminal terminalRequest) (bool, err
 		}
 		rc.Complete(cl, rc.FoundInCache, attemptFailure)
 	}
-
-	if terminal.originalErr != nil {
-		return true, terminal.originalErr
-	}
-	return true, terminalErr
 }
 
 func applyContentWriterReply(cl *logV1.CrawlLog, reply *contentwriterV1.WriteReply, recNum int32, size int64, blockDigest string) error {
