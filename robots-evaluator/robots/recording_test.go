@@ -25,7 +25,7 @@ import (
 	dnsV1 "github.com/NationalLibraryOfNorway/veidemann/api/dnsresolver/v1"
 	logV1 "github.com/NationalLibraryOfNorway/veidemann/api/log/v1"
 	"github.com/google/uuid"
-	"github.com/nationallibraryofnorway/gowarc/v4"
+	"github.com/nationallibraryofnorway/gowarc/v5"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -244,12 +244,26 @@ func TestRecordingHTTPAndHTTPS(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = reader.Close() }()
-			for i := 0; i < 2; i++ {
-				entry, err := reader.Next()
+			defer func() {
+				if err := reader.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			count := 0
+			for entry, err := range reader.Records() {
+				defer func() {
+					if err := entry.Close(); err != nil {
+						t.Error(err)
+					}
+				}()
 				if err != nil || len(entry.Validation) != 0 {
 					t.Fatalf("stored WARC: %v %v", err, entry.Validation)
 				}
+				if count == 2 {
+					t.Fatal("unexpected third WARC record")
+				}
+				i := count
+				count++
 				record := entry.WarcRecord
 				typ := gowarc.Request
 				if i == 1 {
@@ -270,9 +284,9 @@ func TestRecordingHTTPAndHTTPS(t *testing.T) {
 				if i == 1 && strings.TrimSuffix(strings.TrimPrefix(record.RecordId(), "<urn:uuid:"), ">") != s.logs[0].WarcId {
 					t.Fatal("log reference does not match WARC")
 				}
-				if err := record.Close(); err != nil {
-					t.Fatal(err)
-				}
+			}
+			if count != 2 {
+				t.Fatalf("expected a WARC request and response, got %d records", count)
 			}
 			cl := s.logs[0]
 			if string(pair.bodies[1]) != blockedRules || !bytes.HasPrefix(pair.headers[0], []byte("GET /robots.txt HTTP/1.1\r\n")) || bytes.Contains(pair.headers[0], []byte("veidemann_")) {
