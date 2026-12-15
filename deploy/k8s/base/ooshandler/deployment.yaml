@@ -6,6 +6,12 @@ metadata:
     app.kubernetes.io/name: ooshandler
     app.kubernetes.io/component: ooshandler
 spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: ooshandler
@@ -18,9 +24,14 @@ spec:
       annotations:
         linkerd.io/inject: enabled
     spec:
-      securityContext:
-        fsGroup: 65532
-        fsGroupChangePolicy: OnRootMismatch
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: ooshandler
       containers:
         - name: ooshandler
           image: ghcr.io/nationallibraryofnorway/veidemann/ooshandler:0.3.10
@@ -38,13 +49,23 @@ spec:
           args:
             - --metrics-address
             - 0.0.0.0:9301
-            - --data-dir
-            - /data
+          envFrom:
+            - secretRef:
+                name: rethinkdb-env
+                optional: false
+          env:
+            - name: DB_HOST
+              value: "rethinkdb-client"
+            - name: DB_PORT
+              value: "28015"
+            - name: DB_NAME
+              value: "veidemann"
           readinessProbe:
-            tcpSocket:
-              port: 50052
-            initialDelaySeconds: 15
-            periodSeconds: 10
+            httpGet:
+              port: http-metrics
+              path: /readyz
+            periodSeconds: 3
+            failureThreshold: 1
           livenessProbe:
             tcpSocket:
               port: 50052

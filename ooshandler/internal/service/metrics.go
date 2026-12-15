@@ -17,6 +17,8 @@
 package service
 
 import (
+	"time"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
@@ -38,4 +40,77 @@ var (
 		Subsystem: subsystem,
 		Name:      "requests_duplicate_total",
 		Help:      "The total number of out of scope uris already handled"})
+
+	oosOutcomes = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "request_outcomes_total",
+		Help:      "OOS submissions by outcome.",
+	}, []string{"outcome"})
+
+	oosQueueDepth = promauto.NewGauge(prometheus.GaugeOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "queue_depth",
+		Help:      "Distinct OOS hostnames waiting in the database queue.",
+	})
+
+	oosDatabaseBatchDuration = promauto.NewHistogram(prometheus.HistogramOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "database_batch_duration_seconds",
+		Help:      "Duration of an OOS database batch, including lookups and writes.",
+	})
+
+	oosEvents = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "events_total",
+		Help:      "Cache, persistence and shutdown events.",
+	}, []string{"event"})
+	oosBatchSize = promauto.NewHistogram(prometheus.HistogramOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "batch_size",
+		Help:      "Distinct hostnames per batch.",
+		Buckets:   prometheus.ExponentialBuckets(1, 2, 7),
+	})
+	oosWait = promauto.NewHistogram(prometheus.HistogramOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "queue_wait_seconds",
+		Help:      "Time from admission to batch execution.",
+	})
+	oosQueryDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "query_duration_seconds",
+		Help:      "Database time per query.",
+	}, []string{"operation"})
+	oosQueryRows = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "query_rows_total",
+		Help:      "Hostnames submitted per operation.",
+	}, []string{"operation"})
 )
+
+// Expose zero baselines so rate and increase can detect the first event
+// between scrapes, including infrequent overloads and shutdown discards.
+func init() {
+	for _, result := range []outcome{inserted, duplicate, ignored, overloaded, failed, canceled} {
+		oosOutcomes.WithLabelValues(string(result))
+	}
+	for _, event := range []string{"cache_hit", "coalesced", "inserted", "conflict", "shutdown_discard"} {
+		oosEvents.WithLabelValues(event)
+	}
+	for _, operation := range []string{"discoveries", "configured", "insert"} {
+		oosQueryDuration.WithLabelValues(operation)
+		oosQueryRows.WithLabelValues(operation)
+	}
+}
+
+func observeQuery(operation string, rows int, start time.Time) {
+	oosQueryRows.WithLabelValues(operation).Add(float64(rows))
+	oosQueryDuration.WithLabelValues(operation).Observe(time.Since(start).Seconds())
+}

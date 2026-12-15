@@ -16,9 +16,13 @@
 
 package no.nb.nna.veidemann.frontier.worker;
 
+import com.google.common.util.concurrent.FutureCallback;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.MoreExecutors;
+import com.google.protobuf.Empty;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
-import io.grpc.Status.Code;
+import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.opentracing.contrib.grpc.TracingClientInterceptor;
 import io.opentracing.util.GlobalTracer;
@@ -60,13 +64,30 @@ public class OutOfScopeHandlerClient implements AutoCloseable {
                     .setUri(uri)
                     .build();
 
-            GrpcUtil.forkedCall(() -> futureStub.submitUri(request));
+            var future = GrpcUtil.forkedCall(() -> futureStub
+                    .withDeadlineAfter(5, TimeUnit.SECONDS).submitUri(request));
+            Futures.addCallback(future, new FutureCallback<Empty>() {
+                @Override
+                public void onSuccess(Empty response) {
+                    // Frontier can finish the URI independently of OOS persistence.
+                }
+
+                @Override
+                public void onFailure(Throwable failure) {
+                    logFailure(failure);
+                }
+            }, MoreExecutors.directExecutor());
         } catch (StatusRuntimeException ex) {
-            if (ex.getStatus().getCode() == Code.UNAVAILABLE) {
-                LOG.debug("RPC failed: " + ex.getStatus(), ex);
-            } else {
-                LOG.error("RPC failed: " + ex.getStatus(), ex);
-            }
+            logFailure(ex);
+        }
+    }
+
+    private void logFailure(Throwable failure) {
+        Status status = Status.fromThrowable(failure);
+        switch (status.getCode()) {
+            case UNAVAILABLE, RESOURCE_EXHAUSTED, DEADLINE_EXCEEDED, CANCELLED ->
+                    LOG.debug("OOS submission failed with {}", status);
+            default -> LOG.warn("OOS submission failed", failure);
         }
     }
 

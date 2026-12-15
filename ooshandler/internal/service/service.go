@@ -37,9 +37,13 @@ type OOSHandler struct {
 
 func (o *OOSHandler) SubmitUri(ctx context.Context, req *ooshandlerV1.SubmitUriRequest) (*emptypb.Empty, error) {
 	OosRequests.Inc()
-	exists := o.oosHandler.Handle(req.GetUri().GetUri())
-	if exists {
+	result, err := o.oosHandler.handle(ctx, req.GetUri())
+	oosOutcomes.WithLabelValues(string(result)).Inc()
+	if result == duplicate {
 		OosDuplicate.Inc()
+	}
+	if err != nil {
+		return nil, err
 	}
 	return &emptypb.Empty{}, nil
 }

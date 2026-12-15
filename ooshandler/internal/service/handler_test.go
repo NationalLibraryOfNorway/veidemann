@@ -17,173 +17,231 @@
 package service
 
 import (
-	"bufio"
-	"io"
-	"os"
-	"path/filepath"
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
 	"strings"
-	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	frontierV1 "github.com/NationalLibraryOfNorway/veidemann/api/frontier/v1"
+	ooshandlerV1 "github.com/NationalLibraryOfNorway/veidemann/api/ooshandler/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-func TestHandler_Handle(t *testing.T) {
-	testDir := t.TempDir()
-
-	oos, err := NewHandler(testDir)
-	if err != nil {
-		t.Fatalf("Could not create OOS handler: %v", err)
+func TestDiscoveryLabels(t *testing.T) {
+	uri := &frontierV1.QueuedUri{
+		Referrer:       "https://user:secret@REFERRER.example/article?token=sensitive#fragment",
+		SeedUri:        "https://seed.example/start",
+		DiscoveryPath:  "LR",
+		ExecutionId:    "crawl-id",
+		JobExecutionId: "job-id",
 	}
-
-	u, _, _ := oos.parseUriAndGroup("http://example1.com")
-	oos.bloomContains(u)
-
-	type args struct {
-		uri string
+	want := []label{
+		{"referrer", "https://referrer.example/article"},
+		{"seed", "https://seed.example/start"},
+		{"discovery-path", "LR"},
+		{"execution-id", "crawl-id"},
+		{"job-execution-id", "job-id"},
 	}
-	tests := []struct {
-		name       string
-		o          *Handler
-		args       args
-		wantExists bool
-	}{
-		{"1-1", oos, args{"http://example1.com"}, false},
-		{"1-2", oos, args{"http://example2.com"}, false},
-		{"1-3", oos, args{"http://example3.com"}, false},
-		{"1-4", oos, args{"http://example2.com"}, true},
-		{"1-5", oos, args{"http://example1.com"}, true},
-		{"1-6", oos, args{"http://example3.com"}, true},
-		{"2-1", oos, args{"http://example1.no"}, false},
-		{"2-2", oos, args{"http://example2.no"}, false},
-		{"3-1", oos, args{"http://bølle.no"}, false},
-		{"3-2", oos, args{"http://bolle.no"}, false},
-		{"3-3", oos, args{"https://bømållag.no"}, false},
-		{"4-1", oos, args{"http://191.69.10.1"}, false},
-		{"4-2", oos, args{"http://127.0.0.1"}, false},
-		{"5-1", oos, args{"http://www.mindandlife.org%20/"}, false},
+	if got := discoveryLabels(uri); !reflect.DeepEqual(got, want) {
+		t.Errorf("labels = %#v, want %#v", got, want)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			o := tt.o
-			exists := o.Handle(tt.args.uri)
-			if exists != tt.wantExists {
-				t.Errorf("Expected %v, but got %v", tt.wantExists, exists)
-			}
-		})
-	}
-
-	fileValueTests := []struct {
-		filename string
-		values   []string
-	}{
-		{"uri_com_ex.txt", []string{"http://example1.com", "http://example2.com", "http://example3.com"}},
-		{"uri_no_ex.txt", []string{"http://example1.no", "http://example2.no"}},
-		{"uri_no_bo.txt", []string{"http://bølle.no", "http://bolle.no", "https://bømållag.no"}},
-	}
-	for _, ff := range fileValueTests {
-		t.Run(ff.filename, func(t *testing.T) {
-			f, err := os.Open(filepath.Join(testDir, ff.filename))
-			if err != nil {
-				t.Errorf("Could not open file '%v'", ff.filename)
-			}
-			defer func() { _ = f.Close() }()
-
-			i := 0
-			buf := bufio.NewReader(f)
-			for {
-				l, err := buf.ReadString('\n')
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					t.Errorf("Error reading from file: %v", err)
-					break
-				}
-
-				line := strings.Trim(l, "\n")
-				if line == "" {
-					break
-				}
-				if line != ff.values[i] {
-					t.Errorf("Expected '%v', but got '%v'", ff.values[i], line)
-				}
-				i++
-			}
-
-			if i != len(ff.values) {
-				t.Errorf("Expected %v values in file '%v', got %v", len(ff.values), ff.filename, i)
-			}
-		})
+	if got := discoveryLabels(&frontierV1.QueuedUri{
+		Referrer: "mailto:example@example.org",
+		SeedUri:  "https://seed.example/" + strings.Repeat("a", maxLabelBytes),
+	}); len(got) != 0 {
+		t.Errorf("invalid and oversized labels = %#v", got)
 	}
 }
 
-const testDataDir = "testdata"
+type storeFunc func(context.Context, []discovery) []seedResult
 
-func TestOosHandler_Import(t *testing.T) {
-	t.Parallel()
+func (f storeFunc) save(ctx context.Context, seeds []discovery) []seedResult {
+	return f(ctx, seeds)
+}
 
-	oos, err := NewHandler(filepath.Join(testDataDir, "preimport"))
-	if err != nil {
-		t.Fatalf("NewHandler() failed: %v", err)
-	}
+func TestHandlerBatchesHostnamesAndCachesConfirmedResults(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		batches := make(chan []discovery, 2)
+		h := NewHandler(storeFunc(func(_ context.Context, seeds []discovery) []seedResult {
+			batches <- append([]discovery(nil), seeds...)
+			return make([]seedResult, len(seeds))
+		}), 200*time.Millisecond)
+		go h.Run(ctx)
 
-	lines := readNonEmptyLines(t, filepath.Join(testDataDir, "seeds.txt"))
+		first := submit(t, ctx, h, "http://example.org/start", "https://first.example/from")
+		synctest.Wait()
+		sameHost := submit(t, ctx, h, "https://example.org:8080/other", "https://second.example/from")
+		subdomain := submit(t, ctx, h, "https://www.example.org/", "")
+		synctest.Wait()
 
-	var wg sync.WaitGroup
-	results := make(chan bool, len(lines))
-
-	for _, line := range lines {
-		wg.Go(func() {
-			results <- oos.Handle(line)
-		})
-	}
-
-	wg.Wait()
-	close(results)
-
-	var duplicates int
-	for exists := range results {
-		if exists {
-			duplicates++
+		batch := <-batches
+		if len(batch) != 2 || batch[0].root != "http://example.org/" || batch[1].hostname != "www.example.org" {
+			t.Fatalf("unexpected batch: %#v", batch)
 		}
-	}
+		if want := []label{{"referrer", "https://first.example/from"}}; !reflect.DeepEqual(batch[0].labels, want) {
+			t.Errorf("first discovery labels = %#v, want %#v", batch[0].labels, want)
+		}
+		if got := []outcome{<-first, <-sameHost, <-subdomain}; !reflect.DeepEqual(got, []outcome{inserted, duplicate, inserted}) {
+			t.Errorf("unexpected outcomes: %v", got)
+		}
 
-	if duplicates != len(lines) {
-		t.Fatalf("Handle() reported %d/%d pre-imported URIs; want all", duplicates, len(lines))
-	}
+		result, err := h.handle(ctx, &frontierV1.QueuedUri{Uri: "https://example.org/another"})
+		if result != duplicate || err != nil || len(batches) != 0 {
+			t.Fatalf("cached lookup returned %q, %v and queued %d batches", result, err, len(batches))
+		}
+		time.Sleep(confirmationTTL)
+		<-submit(t, ctx, h, "https://example.org/again", "")
+		if batch := <-batches; len(batch) != 1 || batch[0].hostname != "example.org" {
+			t.Errorf("unexpected batch after cache expiration: %#v", batch)
+		}
+	})
 }
 
-func readNonEmptyLines(t *testing.T, path string) []string {
+func submit(t *testing.T, ctx context.Context, h *Handler, uri, referrer string) <-chan outcome {
 	t.Helper()
-
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatalf("os.Open(%q) failed: %v", path, err)
-	}
-	defer func() {
-		if err := f.Close(); err != nil {
-			t.Fatalf("closing %q failed: %v", path, err)
+	result := make(chan outcome, 1)
+	go func() {
+		outcome, err := h.handle(ctx, &frontierV1.QueuedUri{Uri: uri, Referrer: referrer})
+		if err != nil {
+			t.Errorf("handle %q: %v", uri, err)
 		}
+		result <- outcome
 	}()
+	return result
+}
 
-	var lines []string
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
+func TestHandlerLimitsBatchSizeAndRate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		const interval = 200 * time.Millisecond
+		type observedBatch struct {
+			start time.Time
+			size  int
 		}
+		batches := make(chan observedBatch, 2)
+		h := NewHandler(storeFunc(func(_ context.Context, seeds []discovery) []seedResult {
+			batches <- observedBatch{start: time.Now(), size: len(seeds)}
+			return make([]seedResult, len(seeds))
+		}), interval)
+		go h.Run(ctx)
 
-		lines = append(lines, line)
+		requests := make([]<-chan outcome, batchSize+1)
+		for i := range requests {
+			requests[i] = submit(t, ctx, h, fmt.Sprintf("https://www%d.example.org", i), "")
+		}
+		first, second := <-batches, <-batches
+		if first.size != batchSize || second.size != 1 || second.start.Sub(first.start) < interval {
+			t.Errorf("batches had sizes %d and %d, %v apart", first.size, second.size, second.start.Sub(first.start))
+		}
+		for _, result := range requests {
+			if got := <-result; got != inserted {
+				t.Errorf("submission outcome = %q, want %q", got, inserted)
+			}
+		}
+	})
+}
+
+func TestHandlerBoundsWaitingSubmissions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		h := NewHandler(storeFunc(func(context.Context, []discovery) []seedResult {
+			t.Error("the worker saved a batch before its interval")
+			return nil
+		}), time.Second)
+		go h.Run(ctx)
+		uri := &frontierV1.QueuedUri{Uri: "https://same.example/"}
+		for range maxPending {
+			go func() {
+				_, _ = h.handle(ctx, uri)
+			}()
+		}
+		synctest.Wait()
+		got, err := h.handle(ctx, uri)
+		if got != overloaded || status.Code(err) != codes.ResourceExhausted {
+			t.Errorf("full queue returned %q, %v", got, err)
+		}
+	})
+}
+
+func TestSubmitUriDoesNotCacheDatabaseFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		calls := 0
+		h := NewHandler(storeFunc(func(_ context.Context, batch []discovery) []seedResult {
+			calls++
+			if calls == 1 {
+				return []seedResult{{err: errors.New("database unavailable")}}
+			}
+			return make([]seedResult, len(batch))
+		}), time.Millisecond)
+		go h.Run(ctx)
+		rpc := NewOutOfScopeHandler(h)
+		req := &ooshandlerV1.SubmitUriRequest{Uri: &frontierV1.QueuedUri{Uri: "http://example.org/"}}
+
+		if _, err := rpc.SubmitUri(ctx, req); status.Code(err) != codes.Unavailable {
+			t.Fatalf("SubmitUri error = %v, want Unavailable", err)
+		}
+		if _, err := rpc.SubmitUri(ctx, req); err != nil || calls != 2 {
+			t.Errorf("second SubmitUri called store %d times with error %v", calls, err)
+		}
+		if _, err := rpc.SubmitUri(ctx, &ooshandlerV1.SubmitUriRequest{
+			Uri: &frontierV1.QueuedUri{Uri: "tel:5550100"},
+		}); err != nil || calls != 2 {
+			t.Errorf("ignored SubmitUri called store %d times with error %v", calls, err)
+		}
+	})
+}
+
+func TestDrainFinishesQueuedBatchesAndRejectsNewArrivals(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		count := 0
+		h := NewHandler(storeFunc(func(ctx context.Context, seeds []discovery) []seedResult {
+			count += len(seeds)
+			return make([]seedResult, len(seeds))
+		}), 500*time.Millisecond)
+		ctx := t.Context()
+		go h.Run(ctx)
+		requests := make([]<-chan outcome, batchSize+1)
+		for i := range requests {
+			requests[i] = submit(t, ctx, h, fmt.Sprintf("https://site%d.example/", i), "")
+		}
+		synctest.Wait()
+		h.Drain()
+		h.Drain()
+		if _, err := h.handle(ctx, &frontierV1.QueuedUri{Uri: "https://late.example/"}); status.Code(err) != codes.Unavailable {
+			t.Fatal(err)
+		}
+		for _, ch := range requests {
+			if got := <-ch; got != inserted {
+				t.Fatal(got)
+			}
+		}
+		<-h.stopped
+		if count != len(requests) {
+			t.Fatalf("saved %d of %d", count, len(requests))
+		}
+	})
+}
+
+func TestMalformedHostIgnoredBeforeQueueing(t *testing.T) {
+	h := NewHandler(nil, time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	got, err := h.handle(ctx, &frontierV1.QueuedUri{Uri: "https://foo..org/"})
+	if err != nil || got != ignored || len(h.queue) != 0 {
+		t.Fatalf("malformed discovery returned %s, %v with queue length %d", got, err, len(h.queue))
 	}
-
-	if err := scanner.Err(); err != nil {
-		t.Fatalf("reading %q failed: %v", path, err)
+	if got := discoveryLabels(&frontierV1.QueuedUri{Referrer: "https://bad..example/", SeedUri: "https://valid.example/%zz"}); len(got) != 0 {
+		t.Fatalf("malformed provenance retained: %v", got)
 	}
-
-	if len(lines) == 0 {
-		t.Fatalf("%q contained no non-empty lines", path)
-	}
-
-	return lines
 }

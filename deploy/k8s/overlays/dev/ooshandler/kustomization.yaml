@@ -4,6 +4,3 @@ kind: Kustomization
 resources:
   - pvc.yaml
   - ../../../base/ooshandler
-
-patches:
-  - path: deployment.yaml

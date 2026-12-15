@@ -27,7 +27,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -66,33 +65,49 @@ func run() error {
 
 	slog.Info("Service version", "name", name, "version", version, "commit", commit, "date", date)
 
-	dataDir, err := filepath.Abs(opts.DataDir())
-	if err != nil {
-		return fmt.Errorf("unable to resolve data directory: %w", err)
+	batchesPerSecond := opts.BatchesPerSecond()
+	if batchesPerSecond <= 0 || time.Duration(batchesPerSecond) > time.Second {
+		return errors.New("db-batches-per-second must be positive and yield a nonzero interval")
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	err = os.MkdirAll(dataDir, 0777)
+	startupCtx, cancelStartup := context.WithTimeout(ctx, 10*time.Second)
+	store, err := service.OpenRethinkStore(startupCtx, opts.DB())
+	cancelStartup()
 	if err != nil {
-		return fmt.Errorf("unable to create data directory: %w", err)
+		return err
 	}
+	defer func() { _ = store.Close() }()
 
-	oosHandler, err := service.NewHandler(dataDir)
-	if err != nil {
-		return fmt.Errorf("unable to create OOS handler: %w", err)
-	}
-
+	oosHandler := service.NewHandler(store, time.Second/time.Duration(batchesPerSecond))
 	oosService := service.NewOutOfScopeHandler(oosHandler)
 	grpcServer := grpc.NewServer()
 	ooshandlerV1.RegisterOosHandlerServer(grpcServer, oosService)
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+	addr := opts.Address()
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("failed to listen on %s: %w", addr, err)
+	}
 
 	g, groupCtx := errgroup.WithContext(ctx)
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	defer cancelWorker()
+	drained := make(chan struct{})
+	g.Go(func() error {
+		defer close(drained)
+		oosHandler.Run(workerCtx)
+		return nil
+	})
 
 	mux := http.NewServeMux()
 	mux.Handle(opts.MetricsPath(), promhttp.Handler())
 	mux.Handle(opts.ReadyPath(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if groupCtx.Err() != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -103,7 +118,6 @@ func run() error {
 
 	g.Go(func() error {
 		err := telemetryServer.ListenAndServe()
-		slog.Warn("Telemetry server stopped", "error", err)
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
@@ -111,12 +125,6 @@ func run() error {
 	})
 
 	slog.Info("Telemetry server listening", "address", opts.TelemetryAddr())
-
-	addr := opts.Address()
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("failed to listen on %s: %w", addr, err)
-	}
 
 	g.Go(func() error { return grpcServer.Serve(listener) })
 
@@ -126,7 +134,14 @@ func run() error {
 
 	slog.Info("Shutting down gracefully")
 
+	oosHandler.Drain()
+	timer := time.AfterFunc(15*time.Second, func() {
+		cancelWorker()
+		grpcServer.Stop()
+	})
 	grpcServer.GracefulStop()
+	<-drained
+	timer.Stop()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

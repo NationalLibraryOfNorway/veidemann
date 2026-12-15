@@ -17,222 +17,262 @@
 package service
 
 import (
-	"bufio"
-	"fmt"
-	"io"
+	"container/list"
+	"context"
 	"log/slog"
-	"net/url"
-	"os"
-	"path"
-	"path/filepath"
-	"strings"
 	"sync"
+	"time"
 
-	"github.com/bits-and-blooms/bloom/v3"
-	"github.com/kennygrant/sanitize"
-	"golang.org/x/sync/singleflight"
+	frontierV1 "github.com/NationalLibraryOfNorway/veidemann/api/frontier/v1"
+	"github.com/NationalLibraryOfNorway/veidemann/ooshandler/internal/oosurl"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
-	maxElements = 500000
-	probCollide = 0.00000001
+	maxPending       = 1024
+	batchSize        = 64
+	batchTimeout     = 2 * time.Second
+	confirmationTTL  = 5 * time.Minute
+	maxConfirmations = 100000
 )
 
+type outcome string
+
+const (
+	inserted   outcome = "inserted"
+	duplicate  outcome = "duplicate"
+	ignored    outcome = "ignored"
+	overloaded outcome = "overloaded"
+	failed     outcome = "failed"
+	canceled   outcome = "canceled"
+)
+
+type seedStore interface {
+	save(context.Context, []discovery) []seedResult
+}
+
+type seedResult struct {
+	duplicate bool
+	err       error
+}
+
+type pendingSeed struct {
+	queued    time.Time
+	discovery discovery
+	done      chan struct{}
+	result    seedResult
+}
+
+type confirmation struct {
+	hostname string
+	expires  time.Time
+}
+
 type Handler struct {
-	bf          *bloom.BloomFilter
-	dir         string
-	bloomSF     singleflight.Group
-	fmu         sync.Mutex // protects fileMutexes
-	fileMutexes map[string]*sync.Mutex
+	store    seedStore
+	interval time.Duration
+	queue    chan *pendingSeed
+	stopped  chan struct{}
+
+	mu            sync.Mutex
+	draining      bool
+	waiting       int
+	pending       map[string]*pendingSeed
+	confirmed     map[string]time.Time
+	confirmations list.List
 }
 
-func NewHandler(dir string) (*Handler, error) {
-	bf := bloom.NewWithEstimates(maxElements, probCollide)
-	h := &Handler{
-		bf:          bf,
-		dir:         dir,
-		fileMutexes: make(map[string]*sync.Mutex),
+func NewHandler(store seedStore, batchInterval time.Duration) *Handler {
+	return &Handler{
+		store:     store,
+		interval:  batchInterval,
+		queue:     make(chan *pendingSeed, maxPending),
+		stopped:   make(chan struct{}),
+		pending:   make(map[string]*pendingSeed),
+		confirmed: make(map[string]time.Time),
 	}
-	return h, h.ImportExisting()
 }
 
-func (o *Handler) ImportExisting() error {
-	files, err := os.ReadDir(o.dir)
+func (h *Handler) handle(ctx context.Context, uri *frontierV1.QueuedUri) (outcome, error) {
+	if err := ctx.Err(); err != nil {
+		return canceled, status.FromContextError(err).Err()
+	}
+	hostname, root, err := oosurl.Root(uri.GetUri())
 	if err != nil {
-		return err
+		return ignored, nil
 	}
 
-	i := 0
-	for _, f := range files {
-		if f.IsDir() {
-			continue
-		}
-		file := filepath.Join(o.dir, f.Name())
-		n, err := o.parseFile(file)
-		if err != nil {
-			slog.Error("Error importing existing URIs", "file", file, "err", err)
-			continue
-		}
-		i += n
+	h.mu.Lock()
+	select {
+	case <-h.stopped:
+		h.mu.Unlock()
+		return failed, status.Error(codes.Unavailable, "OOS handler stopped")
+	default:
 	}
-	slog.Info("Imported existing URIs", "count", i)
-	return nil
-}
-
-func (o *Handler) parseFile(file string) (uris int, err error) {
-	f, err := os.Open(file)
-	if err != nil {
-		return 0, err
+	if h.draining {
+		h.mu.Unlock()
+		return failed, status.Error(codes.Unavailable, "OOS handler draining")
 	}
-	defer func() { _ = f.Close() }()
-
-	count := 0
-
-	buf := bufio.NewReader(f)
-	for {
-		l, err := buf.ReadString('\n')
-		if err == io.EOF {
-			return count, nil
-		}
-		if err != nil {
-			return count, err
-		}
-
-		line := strings.Trim(l, "\n")
-		if line == "" {
-			continue
-		}
-		u, _, err := o.parseUriAndGroup(line)
-		if err != nil {
-			slog.Warn("Failed to parse URI  and group", "err", err, "line", line)
-			continue
-		}
-		o.bloomContains(u)
-		count++
+	if time.Now().Before(h.confirmed[hostname]) {
+		h.mu.Unlock()
+		oosEvents.WithLabelValues("cache_hit").Inc()
+		return duplicate, nil
 	}
-}
-
-func (o *Handler) Handle(uri string) (exists bool) {
-	u, g, err := o.parseUriAndGroup(uri)
-	if err != nil {
-		slog.Warn("Error parsing uri", "err", err)
-		return false
+	pending, shared := h.pending[hostname]
+	if h.waiting == maxPending || (!shared && len(h.pending) == maxPending) {
+		h.mu.Unlock()
+		return overloaded, status.Error(codes.ResourceExhausted, "OOS queue is full")
 	}
-
-	v, _, _ := o.bloomSF.Do(u.Host, func() (any, error) {
-		exists = o.bloomContains(u)
-		if exists {
-			exists = o.isInFile(u, g)
-		} else {
-			o.write(u, g)
-		}
-		return exists, nil
-	})
-
-	return v.(bool)
-}
-
-func (o *Handler) parseUriAndGroup(uri string) (*url.URL, string, error) {
-	// TODO replace this with better url parsing/sanitization
-
-	u, err := url.Parse(uri)
-	if err != nil {
-		return nil, "", fmt.Errorf("error parsing uri '%v': %v", uri, err)
-	}
-
-	parts := strings.Split(sanitize.Name(u.Hostname()), ".")
-	var g string
-	if len(parts) >= 2 {
-		// Get last part of host and maximum two chars from the next to last part of host
-		// www.example.com => com_ex
-		// 127.0.0.1       => 1_0
-		l := Min(2, len(parts[len(parts)-2]))
-		g = parts[len(parts)-1:][0] + "_" + parts[len(parts)-2:][0][:l]
+	if shared {
+		oosEvents.WithLabelValues("coalesced").Inc()
 	} else {
-		g = u.Host
+		pending = &pendingSeed{
+			queued:    time.Now(),
+			discovery: discovery{hostname: hostname, root: root, labels: discoveryLabels(uri)},
+			done:      make(chan struct{}),
+		}
+		h.pending[hostname] = pending
+		oosQueueDepth.Inc()
+		h.queue <- pending
 	}
-	return u, g, nil
+	h.waiting++
+	h.mu.Unlock()
+
+	defer func() {
+		h.mu.Lock()
+		h.waiting--
+		h.mu.Unlock()
+	}()
+	select {
+	case <-pending.done:
+		if pending.result.err != nil {
+			return failed, status.Error(codes.Unavailable, "OOS seed persistence failed")
+		}
+		if shared || pending.result.duplicate {
+			return duplicate, nil
+		}
+		return inserted, nil
+	case <-ctx.Done():
+		return canceled, status.FromContextError(ctx.Err()).Err()
+	case <-h.stopped:
+		return failed, status.Error(codes.Unavailable, "OOS handler stopped")
+	}
 }
 
-func Min(x, y int) int {
-	if x > y {
-		return y
+// Drain stops admission while the worker finishes already accepted discoveries.
+func (h *Handler) Drain() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.draining {
+		h.draining = true
+		close(h.queue)
 	}
-	return x
 }
 
-func (o *Handler) bloomContains(uri *url.URL) bool {
-	return o.bf.TestOrAddString(uri.Host)
-}
+func (h *Handler) Run(ctx context.Context) {
+	defer func() {
+		h.mu.Lock()
+		close(h.stopped)
+		if n := len(h.pending); n > 0 {
+			oosEvents.WithLabelValues("shutdown_discard").Add(float64(n))
+			slog.Warn("Discarding pending discoveries", "count", n)
+		}
+		oosQueueDepth.Sub(float64(len(h.queue)))
+		h.mu.Unlock()
+	}()
 
-func (o *Handler) write(uri *url.URL, group string) {
-	file := o.createFileName(group)
-	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666)
-	if err != nil {
-		slog.Error("Error opening file for writing", "file", file, "err", err)
-		return
-	}
-	defer func() { _ = f.Close() }()
-	_, _ = fmt.Fprintf(f, "%s://%s\n", uri.Scheme, uri.Host)
-}
-
-func (o *Handler) isInFile(uri *url.URL, group string) bool {
-	c := o.getFileLock(group)
-	defer c.Unlock()
-
-	file := o.createFileName(group)
-	f, err := os.OpenFile(file, os.O_CREATE|os.O_RDWR, 0666)
-	if err != nil {
-		slog.Warn("Error opening file", "file", file, "err", err)
-		return false
-	}
-	defer func() { _ = f.Close() }()
-
-	var exists bool
-	buf := bufio.NewReader(f)
-	for {
-		l, err := buf.ReadString('\n')
-		if err != nil {
-			if err != io.EOF {
-				slog.Warn("Error reading next line from file", "file", file, "err", err)
+	timer := time.NewTimer(h.interval)
+	timer.Stop()
+	defer timer.Stop()
+	batch := make([]*pendingSeed, 0, batchSize)
+	seeds := make([]discovery, 0, batchSize)
+	for ctx.Err() == nil {
+		select {
+		case first, ok := <-h.queue:
+			if !ok {
+				return
 			}
-			break
+			oosQueueDepth.Dec()
+			batch = append(batch, first)
+		case <-ctx.Done():
+			return
 		}
-		l = strings.Trim(l, "\n")
-		if l == fmt.Sprintf("%s://%s", uri.Scheme, uri.Host) {
-			exists = true
-			break
-		}
-	}
 
-	if !exists {
-		_, err := f.Seek(0, 2)
-		if err != nil {
-			slog.Error("Error seeking to end of file", "file", file, "err", err)
+		// Allow nearby submissions to share a query and space out batch starts.
+		timer.Reset(h.interval)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			return
+		}
+	drain:
+		for len(batch) < batchSize {
+			select {
+			case pending, ok := <-h.queue:
+				if !ok {
+					break drain
+				}
+				oosQueueDepth.Dec()
+				batch = append(batch, pending)
+			default:
+				break drain
+			}
+		}
+		oosBatchSize.Observe(float64(len(batch)))
+		for _, pending := range batch {
+			oosWait.Observe(time.Since(pending.queued).Seconds())
+			seeds = append(seeds, pending.discovery)
+		}
+		started := time.Now()
+		batchCtx, cancel := context.WithTimeout(ctx, batchTimeout)
+		results := h.store.save(batchCtx, seeds)
+		cancel()
+		oosDatabaseBatchDuration.Observe(time.Since(started).Seconds())
+		h.complete(batch, results)
+		clear(batch)
+		clear(seeds)
+		batch = batch[:0]
+		seeds = seeds[:0]
+	}
+}
+
+func (h *Handler) complete(batch []*pendingSeed, results []seedResult) {
+	now := time.Now()
+	var failures int
+	var firstError error
+	h.mu.Lock()
+	for i, pending := range batch {
+		result := results[i]
+		pending.result = result
+		delete(h.pending, pending.discovery.hostname)
+		if result.err == nil {
+			h.remember(pending.discovery.hostname, now)
 		} else {
-			_, _ = fmt.Fprintf(f, "%s://%s\n", uri.Scheme, uri.Host)
+			failures++
+			if firstError == nil {
+				firstError = result.err
+			}
 		}
+		close(pending.done)
 	}
-
-	return exists
+	h.mu.Unlock()
+	if failures > 0 {
+		slog.Warn("Could not confirm OOS seeds", "failed", failures, "batch_size", len(batch), "error", firstError)
+	}
 }
 
-func (o *Handler) createFileName(group string) string {
-	return path.Join(o.dir, "uri_"+group+".txt")
-}
-
-func (o *Handler) getFileLock(key string) *sync.Mutex {
-	o.fmu.Lock()
-	defer o.fmu.Unlock()
-	var c *sync.Mutex
-	var ok bool
-	if c, ok = o.fileMutexes[key]; ok {
-		c.Lock()
-	} else {
-		c = new(sync.Mutex)
-		c.Lock()
-		o.fileMutexes[key] = c
+// Called with mu held. Confirmations expire in insertion order.
+func (h *Handler) remember(hostname string, now time.Time) {
+	for oldest := h.confirmations.Front(); oldest != nil; oldest = h.confirmations.Front() {
+		entry := oldest.Value.(confirmation)
+		if len(h.confirmed) < maxConfirmations && now.Before(entry.expires) {
+			break
+		}
+		delete(h.confirmed, entry.hostname)
+		h.confirmations.Remove(oldest)
 	}
-
-	return c
+	expires := now.Add(confirmationTTL)
+	h.confirmed[hostname] = expires
+	h.confirmations.PushBack(confirmation{hostname: hostname, expires: expires})
 }

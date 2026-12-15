@@ -14,7 +14,9 @@ func TestParseFlags(t *testing.T) {
 		"--metrics-address", "127.0.0.1:9302",
 		"--log-level", "debug",
 		"--log-method",
-		"--data-dir", "/mnt/oos",
+		"--db-batches-per-second", "7",
+		"--db-host", "rethinkdb.test",
+		"--db-port", "28016",
 	})
 
 	if err := parseFlags(); err != nil {
@@ -34,21 +36,27 @@ func TestParseFlags(t *testing.T) {
 	if !opts.LogMethod() {
 		t.Error("LogMethod() = false, want true")
 	}
-	if got := opts.DataDir(); got != "/mnt/oos" {
-		t.Errorf("DataDir() = %q, want %q", got, "/mnt/oos")
+	if got := opts.BatchesPerSecond(); got != 7 {
+		t.Errorf("BatchesPerSecond() = %d, want 7", got)
+	}
+	if got := opts.DB().Address; got != "rethinkdb.test:28016" {
+		t.Errorf("DB().Address = %q, want %q", got, "rethinkdb.test:28016")
 	}
 }
 
 func TestParseFlagsUsesEnvironment(t *testing.T) {
 	setFlagState(t, nil)
-	t.Setenv("DATA_DIR", "/env/oos")
+	t.Setenv("DB_NAME", "oos_test")
+	t.Setenv("DB_USER", "testuser")
+	t.Setenv("DB_PASSWORD", "test-password")
 
 	if err := parseFlags(); err != nil {
 		t.Fatalf("parseFlags() error = %v", err)
 	}
 
-	if got := (Options{}).DataDir(); got != "/env/oos" {
-		t.Errorf("DataDir() = %q, want %q", got, "/env/oos")
+	opts := Options{}
+	if db := opts.DB(); db.Database != "oos_test" || db.Username != "testuser" || db.Password != "test-password" {
+		t.Error("DB() did not load connection settings from the environment")
 	}
 }
 
