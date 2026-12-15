@@ -20,6 +20,8 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,48 +156,55 @@ func (d *database) UpdateJobExecutions(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-func getJobExecutionStatuses(ctx context.Context, redis redis.UniversalClient) ([]map[string]interface{}, error) {
-	// Get all keys prefixed with "JEID:"
-	var jobExecutionKeys []string
-	err := redis.Keys(ctx, redisJobExecutionPrefix+"*").ScanSlice(&jobExecutionKeys)
+const jobReadBatchSize = 128
+
+func getJobExecutionStatuses(ctx context.Context, client redis.UniversalClient) ([]map[string]interface{}, error) {
+	keys, err := client.Keys(ctx, redisJobExecutionPrefix+"*").Result()
 	if err != nil {
 		return nil, err
 	}
 
-	var jobExecutionStatuses []map[string]interface{}
-	for _, key := range jobExecutionKeys {
-		if exists, err := redis.Exists(ctx, key).Result(); err != nil {
-			return nil, err
-		} else if exists == 0 {
-			continue
+	statuses := make([]map[string]interface{}, 0, len(keys))
+	for batch := range slices.Chunk(keys, jobReadBatchSize) {
+		pipe := client.Pipeline()
+		reads := make([]*redis.MapStringStringCmd, len(batch))
+		for i, key := range batch {
+			reads[i] = pipe.HGetAll(ctx, key)
 		}
-		jeMap, err := redis.HGetAll(ctx, key).Result()
-		if err != nil {
+		if _, err := pipe.Exec(ctx); err != nil {
 			return nil, err
 		}
 
-		m := make(map[string]interface{})
-
-		m["id"] = strings.TrimPrefix(key, redisJobExecutionPrefix)
-
-		var executionsState []map[string]int64
-		for k, v := range jeMap {
-			_, ok := frontierV1.CrawlExecutionStatus_State_value[k]
-			c, err := strconv.ParseInt(v, 10, 64)
-			if err != nil {
+		for i, read := range reads {
+			fields := read.Val()
+			if len(fields) == 0 {
+				// Frontier may have finalized the job since KEYS ran.
 				continue
 			}
-			if !ok {
-				m[k] = c
-			} else {
-				executionsState = append(executionsState, map[string]int64{k: c})
-			}
+			id := strings.TrimPrefix(batch[i], redisJobExecutionPrefix)
+			statuses = append(statuses, jobExecutionStatus(id, fields))
 		}
-		m["executionsState"] = executionsState
-		jobExecutionStatuses = append(jobExecutionStatuses, m)
 	}
+	return statuses, nil
+}
 
-	return jobExecutionStatuses, nil
+func jobExecutionStatus(id string, fields map[string]string) map[string]interface{} {
+	status := map[string]interface{}{"id": id}
+	var states []map[string]int64
+	// RethinkDB compares arrays in order, so keep unchanged counts in a stable order.
+	for _, field := range slices.Sorted(maps.Keys(fields)) {
+		count, err := strconv.ParseInt(fields[field], 10, 64)
+		if err != nil {
+			continue
+		}
+		if _, ok := frontierV1.CrawlExecutionStatus_State_value[field]; ok {
+			states = append(states, map[string]int64{field: count})
+		} else {
+			status[field] = count
+		}
+	}
+	status["executionsState"] = states
+	return status
 }
 
 func updateJobExecution(rethinkDB *RethinkDbConnection, ctx context.Context, jes map[string]interface{}) (int, error) {
