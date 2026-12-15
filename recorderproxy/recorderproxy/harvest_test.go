@@ -8,6 +8,7 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	commonsV1 "github.com/NationalLibraryOfNorway/veidemann/api/commons/v1"
@@ -132,6 +133,42 @@ func TestAttemptFinalizationTimeoutPreventsReuseButLateLogsArePersisted(t *testi
 	}
 }
 
+type stalledPageWriter struct {
+	LogWriter
+	writes int
+}
+
+func (w *stalledPageWriter) WritePageLog(ctx context.Context, _ *logV1.PageLog) error {
+	w.writes++
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestPageLogDeadlinePreventsReuseOnFinishAndReplay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, p := testControl()
+		logs := &stalledPageWriter{LogWriter: c.logs}
+		c.logs = logs
+		req := beginSpec("attempt-000000000001")
+		if _, err := c.BeginHarvest(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+		main := &rpcontext.RecordContext{MainDocument: true}
+		p.attempt.admit(main, func() {})
+		main.Complete(&logV1.CrawlLog{WarcId: "main", RequestedUri: req.RequestedUri, StatusCode: 200}, false, nil)
+
+		header := &recorderV1.FinishHarvestHeader{ProxyId: 1, AttemptId: req.AttemptId, PageUri: &req.RequestedUri}
+		reply, err := c.FinishPage(t.Context(), header, nil)
+		if err != nil || reply.GetFailure().GetCode() != -5 || reply.GetReusable() {
+			t.Fatalf("reply=%v error=%v", reply, err)
+		}
+		replay, err := c.FinishPage(t.Context(), header, nil)
+		if err != nil || !proto.Equal(reply, replay) || logs.writes != 1 {
+			t.Fatalf("replay=%v error=%v writes=%d", replay, err, logs.writes)
+		}
+	})
+}
+
 func TestRecorderPersistsFailuresWithoutWARC(t *testing.T) {
 	for _, code := range []int32{-5011, -5, -1} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
@@ -196,7 +233,7 @@ func TestMainSelectionAndPersistence(t *testing.T) {
 				t.Fatal(reply)
 			}
 			wantFailure := scenario == "recorded-then-failed" || scenario == "crawl-log-failure" || scenario == "page-log-failure"
-			if (reply.Failure != nil) != wantFailure {
+			if !reply.Reusable || (reply.Failure != nil) != wantFailure {
 				t.Fatal(reply)
 			}
 			wantPage := !cached && scenario != "recorded-then-failed" && scenario != "page-log-failure" && scenario != "no-capture"

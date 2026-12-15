@@ -1,6 +1,7 @@
 package recorderproxy
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -276,36 +277,69 @@ func (a *harvestAttempt) finish(page *string, links []string) {
 	harvestLog(a.spec).WithField("phase", "recorder_finalization").Info("Recording finalization started")
 	ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
 	defer cancel()
+
+	recording, drainErr := a.drainAndSeal(ctx)
+	reply, resources := recording.summarize(page)
+	pageLogStatus, err := a.persistPageLog(ctx, reply, resources, links, page != nil)
+	if err != nil {
+		reply.Failure = persistenceFailure("page log", err)
+	}
+
+	// The deadline covers both drainage and page-log persistence. Once published,
+	// this decision stays fixed even if late work drains before a replay.
+	if err := cmp.Or(drainErr, ctx.Err()); err != nil {
+		reply.Failure = &commonsV1.Error{Code: -5, Msg: "Recorder finalization timed out", Detail: err.Error()}
+	} else {
+		reply.Reusable = true
+	}
+	a.logFinalization(reply, recording.accepted, recording.results, pageLogStatus, start)
+
+	a.mu.Lock()
+	a.reply = reply
+	close(a.done)
+	a.mu.Unlock()
+}
+
+type sealedRecording struct {
+	accepted uint64
+	results  []transferOutcome
+	failure  *commonsV1.Error
+}
+
+func (a *harvestAttempt) drainAndSeal(ctx context.Context) (sealedRecording, error) {
 	for _, conn := range a.lifecycle.closeAndSnapshotConnections() {
 		_ = conn.Close()
 	}
+	// Snapshot partial totals even if drainage times out.
 	drainErr := a.lifecycle.wait(ctx)
+
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.sealed = true
 	a.discovery = discoveryIndex{}
-	accepted := a.accepted
-	results := a.results
+	recording := sealedRecording{accepted: a.accepted, results: a.results, failure: a.failure}
 	a.results = nil // Only the small unary reply is retained for replay.
-	reply := &recorderV1.FinishHarvestReply{Reusable: drainErr == nil, Failure: a.failure}
-	if drainErr != nil {
-		reply.Failure = &commonsV1.Error{Code: -5, Msg: "Recorder finalization timed out", Detail: drainErr.Error()}
-	} else if uint64(len(results)) != a.accepted {
+	return recording, drainErr
+}
+
+func (r sealedRecording) summarize(page *string) (*recorderV1.FinishHarvestReply, []*logV1.PageLog_Resource) {
+	reply := &recorderV1.FinishHarvestReply{Failure: r.failure}
+	if uint64(len(r.results)) != r.accepted {
 		reply.Failure = &commonsV1.Error{Code: -5, Msg: "Missing recorder outcome"}
 	}
-	a.mu.Unlock()
-
-	resources := make([]*logV1.PageLog_Resource, 0, len(results))
+	resources := make([]*logV1.PageLog_Resource, 0, len(r.results))
 	var mainID uint64
 	var captureURI string
 	if page != nil {
 		captureURI = networkURI(*page)
 	}
-	for _, result := range results {
+	for _, result := range r.results {
 		cl := result.log
 		if cl.WarcId != "" {
 			reply.UriCount++
 			reply.BytesDownloaded += cl.Size
 		}
+		// Admission order wins even when the newest matching main failed or was cached.
 		if page != nil && result.main && result.id > mainID && networkURI(cl.RequestedUri) == captureURI {
 			mainID, reply.Main, reply.MainCached = result.id, cl, result.cached
 		}
@@ -322,35 +356,32 @@ func (a *harvestAttempt) finish(page *string, links []string) {
 			Error:         cl.Error,
 		})
 	}
-	pageLogStatus := "not_requested"
-	if page != nil {
-		pageLogStatus = "skipped"
+	return reply, resources
+}
+
+func (a *harvestAttempt) persistPageLog(ctx context.Context, reply *recorderV1.FinishHarvestReply, resources []*logV1.PageLog_Resource, links []string, captured bool) (string, error) {
+	if !captured {
+		return "not_requested", nil
 	}
 	main := reply.Main
-	if page != nil && !reply.MainCached && main.GetWarcId() != "" && main.GetError() == nil && main.GetStatusCode() >= 200 {
-		pageLog := &logV1.PageLog{
-			WarcId:              main.WarcId,
-			Uri:                 a.spec.RequestedUri,
-			ExecutionId:         a.spec.CrawlExecutionId,
-			JobExecutionId:      a.spec.JobExecutionId,
-			CollectionFinalName: main.CollectionFinalName,
-			Method:              main.Method,
-			Referrer:            a.spec.Referrer,
-			Resource:            resources,
-			Outlink:             links,
-		}
-		if err := a.logs.WritePageLog(ctx, pageLog); err != nil {
-			pageLogStatus = "failed"
-			reply.Failure = persistenceFailure("page log", err)
-		} else {
-			pageLogStatus = "stored"
-		}
+	if reply.MainCached || main.GetWarcId() == "" || main.GetError() != nil || main.GetStatusCode() < 200 {
+		return "skipped", nil
 	}
-	a.logFinalization(reply, accepted, results, pageLogStatus, start)
-	a.mu.Lock()
-	a.reply = reply
-	close(a.done)
-	a.mu.Unlock()
+	pageLog := &logV1.PageLog{
+		WarcId:              main.WarcId,
+		Uri:                 a.spec.RequestedUri,
+		ExecutionId:         a.spec.CrawlExecutionId,
+		JobExecutionId:      a.spec.JobExecutionId,
+		CollectionFinalName: main.CollectionFinalName,
+		Method:              main.Method,
+		Referrer:            a.spec.Referrer,
+		Resource:            resources,
+		Outlink:             links,
+	}
+	if err := a.logs.WritePageLog(ctx, pageLog); err != nil {
+		return "failed", err
+	}
+	return "stored", nil
 }
 
 func networkURI(raw string) string {
