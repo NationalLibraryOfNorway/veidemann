@@ -10,8 +10,8 @@ github.com/Microsoft/go-winio v0.6.4 h1:kJF2pamtYCWXf0xAT8sAkwKC0pMl2HYBrRPHAqyU
 github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRVQjIAlHH07U=
 github.com/NationalLibraryOfNorway/veidemann/api v1.7.0 h1:32+tfz7MbJe4crTzbngHJEEwdVqRlKqfHGmyge4jmZA=
 github.com/NationalLibraryOfNorway/veidemann/api v1.7.0/go.mod h1:JQs3rxmpH0fGaiuMpDuLJDtKxIQWejqV2NeIYEfOV0E=
-github.com/NationalLibraryOfNorway/veidemann/log-service v0.8.8 h1:VtqecYTUVQl+NxnfWalnXdWsVwTaK9SH2MbzKtdBr7k=
-github.com/NationalLibraryOfNorway/veidemann/log-service v0.8.8/go.mod h1:bFPoLT/LCVQIW5CymEdrLpYuWcVLe1h31dLCrbGquQk=
+github.com/NationalLibraryOfNorway/veidemann/log-service v0.8.9 h1:2uBI9IHG21aWMPPiC2g49zsVuOQU3+0kVAaU3aCCSDw=
+github.com/NationalLibraryOfNorway/veidemann/log-service v0.8.9/go.mod h1:1645ZPwMo9mHinpxdNNyumy8lY/ahHJi7gZgfWZSg3o=
 github.com/NationalLibraryOfNorway/veidemann/recorderproxy v0.10.0 h1:rsLpc9JKRDq61GdDPM5lilrjNXdI+uZJW3jiabNNpXw=
 github.com/NationalLibraryOfNorway/veidemann/recorderproxy v0.10.0/go.mod h1:pVLuxR03cWAagDM+kFNl8c/g7ENtm/VFucmRD2wVgt4=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
