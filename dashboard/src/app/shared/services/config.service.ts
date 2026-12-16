@@ -20,7 +20,6 @@ import {
   CrawlConfig,
   CrawlJob,
   Kind,
-  Label,
   RoleMapping,
   PolitenessConfig,
   Seed
@@ -128,16 +127,9 @@ export class ConfigService
   }
 
   private _move(configObject: ConfigObject, entityRef: ConfigRef): Observable<number> {
-    const previousId = configObject.seed.entityRef?.id;
     const updateTemplate = new ConfigObject({kind: Kind.SEED});
     updateTemplate.seed.entityRef = entityRef;
-    const pathList = ['seed.entityRef'];
-    if (previousId) {
-      updateTemplate.meta.labelList = [new Label({key: 'entityRef', value: previousId})];
-      pathList.push('meta.label+');
-    }
-
-    return this.updateWithTemplate(updateTemplate, pathList, [configObject.id]);
+    return this.updateWithTemplate(updateTemplate, ['seed.entityRef'], [configObject.id]);
   }
 
   private getListRequest(query: ConfigQuery, range: ListRange): ListRequest {

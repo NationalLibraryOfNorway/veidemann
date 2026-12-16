@@ -173,7 +173,7 @@ function politenessQuery(robotsPolicy: RobotsPolicy | null): ConfigQuery {
 }
 
 describe('Seed assignment', () => {
-  it('omits an absent reference and records only real former entity IDs', () => {
+  it('changes only the entity reference when assigning, moving or detaching seeds', () => {
     const update = vi.fn((request: UpdateRequest) => of(request.listRequest.id.length));
     TestBed.configureTestingModule({providers: [
       ConfigService,
@@ -183,12 +183,20 @@ describe('Seed assignment', () => {
     const row = new ConfigObject({id: 'seed', kind: Kind.SEED});
     const entity = new ConfigRef({kind: Kind.CRAWLENTITY, id: 'assigned'});
     service.move(row, entity).subscribe();
-    expect(update.mock.calls[0][0].updateMask.paths).toEqual(['seed.entityRef']);
     row.seed.entityRef = entity;
+    const destination = new ConfigRef({kind: Kind.CRAWLENTITY, id: 'destination'});
+    service.moveMultiple([row], destination).subscribe();
     service.move(row, new ConfigRef({kind: Kind.CRAWLENTITY})).subscribe();
-    const request = update.mock.calls[1][0];
-    expect(request.updateMask.paths).toEqual(['seed.entityRef', 'meta.label+']);
-    expect(request.updateTemplate.meta.label[0]).toMatchObject({key: 'entityRef', value: 'assigned'});
+
+    expect(update).toHaveBeenCalledTimes(3);
+    for (const [request] of update.mock.calls) {
+      expect(request.updateMask.paths).toEqual(['seed.entityRef']);
+      expect(request.updateTemplate.meta.label).toEqual([]);
+    }
+    expect(update.mock.calls[1][0].updateTemplate.spec).toMatchObject({
+      case: 'seed', value: {entityRef: {id: 'destination'}},
+    });
+    const request = update.mock.calls[2][0];
     expect(request.updateTemplate.spec.case).toEqual('seed');
     if (request.updateTemplate.spec.case === 'seed') {
       expect(request.updateTemplate.spec.value.entityRef).toBeUndefined();

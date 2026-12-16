@@ -1,0 +1,24 @@
+:host {
+  display: block;
+  min-height: 0;
+}
+
+mat-form-field {
+  width: 100%;
+}
+
+mat-selection-list {
+  max-height: var(--entity-list-height, min(480px, 55vh));
+  overflow: auto;
+}
+
+.entity-id {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+
+.empty-state {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+}

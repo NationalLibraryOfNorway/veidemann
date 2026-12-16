@@ -105,5 +105,5 @@ og på den måten gi høsteren en [crawlconfig](../crawlconfig).
 #### Koble en seed til eller fra en entitet
 
 Lagre eller forkast endringer før du bruker flytteknappen. Du kan velge en ny
-entitet eller koble seeden fra den nåværende entiteten. Høstejobbene beholdes.
-ID-en til den forrige entiteten lagres som en etikett.
+entitet eller koble seeden fra den nåværende entiteten.
+Etikettene og høstejobbene beholdes.

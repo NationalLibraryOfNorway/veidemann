@@ -9,6 +9,6 @@ or create them from an entity to preselect it. Review any duplicate-domain
 warnings. A seed can belong to crawl jobs and run without an entity.
 
 Use the move action on a saved seed to assign, change or detach its entity.
-Save or revert pending edits first. Detaching preserves job assignments and
-records the former entity ID as a label. An unassigned seed uses job and seed
-annotations without any entity overrides.
+Save or revert pending edits first. Moving a seed preserves its labels and
+job assignments. An unassigned seed uses job and seed annotations without
+any entity overrides.

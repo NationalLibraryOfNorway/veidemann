@@ -65,7 +65,9 @@ describe('MoveSeedDialogComponent', () => {
 
   it('debounces entity-name searches and returns the selected entity reference', async () => {
     await vi.advanceTimersByTimeAsync(250);
-    fixture.componentInstance.search.setValue('  dest  ');
+    const input = fixture.nativeElement.querySelector('input');
+    input.value = '  dest  ';
+    input.dispatchEvent(new Event('input'));
     await vi.advanceTimersByTimeAsync(249);
     expect(search).toHaveBeenCalledTimes(1);
 
@@ -75,7 +77,8 @@ describe('MoveSeedDialogComponent', () => {
       pageSize: 50,
     });
 
-    fixture.componentInstance.selectedEntity = entities[1];
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('mat-list-option').click();
     expect(fixture.componentInstance.result()).toEqual(expect.objectContaining({
       kind: Kind.CRAWLENTITY,
       id: 'destination-entity',

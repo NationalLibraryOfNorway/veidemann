@@ -1,0 +1,37 @@
+<mat-form-field appearance="outline" subscriptSizing="dynamic">
+  <mat-label i18n="@@moveSeedDialogSearchLabel">Search entities</mat-label>
+  <input matInput [formControl]="search" autocomplete="off">
+  @if (search.value) {
+    <button mat-icon-button matSuffix type="button"
+      aria-label="Clear entity search" i18n-aria-label="@@moveSeedDialogClearSearchLabel"
+      (click)="search.setValue('')">
+      <mat-icon>close</mat-icon>
+    </button>
+  }
+</mat-form-field>
+
+@let entities = results();
+@if (entities === undefined) {
+  <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+} @else if (entities === null) {
+  <div role="alert">
+    <span i18n>Could not load entities.</span>
+    <button mat-button type="button" (click)="search.setValue(search.value)" i18n>Retry</button>
+  </div>
+} @else {
+  @if (!entities.length) {
+    <p class="empty-state" role="status" i18n="@@moveSeedDialogNoEntities">No matching entities found.</p>
+  }
+  <mat-selection-list [multiple]="false" (selectionChange)="selection.emit($event.options[0].selected ? $event.options[0].value : null)"
+    aria-label="Destination entity" i18n-aria-label="@@moveSeedDialogDestinationLabel">
+    @for (entity of entities; track entity.id) {
+      <mat-list-option [value]="entity">
+        <span matListItemTitle>{{entity.meta.name || entity.id}}</span>
+        @if (entity.meta.description) {
+          <span matListItemLine>{{entity.meta.description}}</span>
+        }
+        <span matListItemLine class="entity-id">{{entity.id}}</span>
+      </mat-list-option>
+    }
+  </mat-selection-list>
+}
