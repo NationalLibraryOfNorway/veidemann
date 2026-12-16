@@ -25,7 +25,7 @@ import (
 	dnsV1 "github.com/NationalLibraryOfNorway/veidemann/api/dnsresolver/v1"
 	logV1 "github.com/NationalLibraryOfNorway/veidemann/api/log/v1"
 	"github.com/google/uuid"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -133,19 +133,18 @@ func (s *recordingServices) Write(stream writerV1.ContentWriter_WriteServer) err
 		if err != nil || len(validation) != 0 {
 			if record != nil {
 				_ = record.Close()
-			} else {
-				_ = rb.Close()
 			}
 			return status.Errorf(codes.InvalidArgument, "WARC validation: %v %v", err, validation)
 		}
+		recordID := record.RecordId()
 		var serialized bytes.Buffer
-		_, _, err = gowarc.NewMarshaler().Marshal(&serialized, record, 0)
+		_, err = gowarc.WriteRecord(&serialized, record)
 		if err := errors.Join(err, record.Close()); err != nil {
 			return err
 		}
 		offset := len(pair.warc)
 		pair.warc = append(pair.warc, serialized.Bytes()...)
-		reply.Meta.RecordMeta[i] = &writerV1.WriteResponseMeta_RecordMeta{RecordNum: i, Type: m.Type, WarcId: strings.TrimSuffix(strings.TrimPrefix(record.RecordId(), "<urn:uuid:"), ">"), StorageRef: fmt.Sprintf("warcfile:fixture.warc:%d", offset), CollectionFinalName: pair.meta.CollectionRef.Id, BlockDigest: m.BlockDigest, PayloadDigest: m.PayloadDigest}
+		reply.Meta.RecordMeta[i] = &writerV1.WriteResponseMeta_RecordMeta{RecordNum: i, Type: m.Type, WarcId: strings.TrimPrefix(recordID, "urn:uuid:"), StorageRef: fmt.Sprintf("warcfile:fixture.warc:%d", offset), CollectionFinalName: pair.meta.CollectionRef.Id, BlockDigest: m.BlockDigest, PayloadDigest: m.PayloadDigest}
 
 	}
 	if s.invalidReply {
@@ -240,7 +239,7 @@ func TestRecordingHTTPAndHTTPS(t *testing.T) {
 				t.Fatalf("pairs/logs/DNS %d/%d/%d", len(s.pairs), len(s.logs), len(s.dnsRequests))
 			}
 			pair := s.pairs[0]
-			reader, err := gowarc.NewWarcFileReaderFromStream(bytes.NewReader(pair.warc), 0, gowarc.WithStrictValidation(), gowarc.WithFixDigest(false))
+			reader, err := gowarc.NewReader(bytes.NewReader(pair.warc), gowarc.ReaderConfig{}, gowarc.WithStrictValidation(), gowarc.WithFixDigest(false))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -281,7 +280,7 @@ func TestRecordingHTTPAndHTTPS(t *testing.T) {
 				if record.Type() != typ || record.WarcHeader().Get(gowarc.WarcTargetURI) != uri+"/robots.txt" || !bytes.Equal(data, want) || record.WarcHeader().Get(gowarc.WarcBlockDigest) != digest(want) {
 					t.Fatal(record)
 				}
-				if i == 1 && strings.TrimSuffix(strings.TrimPrefix(record.RecordId(), "<urn:uuid:"), ">") != s.logs[0].WarcId {
+				if i == 1 && strings.TrimPrefix(record.RecordId(), "urn:uuid:") != s.logs[0].WarcId {
 					t.Fatal("log reference does not match WARC")
 				}
 			}
