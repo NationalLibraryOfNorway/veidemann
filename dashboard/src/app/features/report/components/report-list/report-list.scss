@@ -16,7 +16,8 @@
 .container.embedded .scroll {
   flex: 0 0 auto;
   overflow-x: auto;
-  overflow-y: visible;
+  // With horizontal scrolling, visible would compute to auto and allow a second vertical scrollbar.
+  overflow-y: hidden;
 }
 
 table {

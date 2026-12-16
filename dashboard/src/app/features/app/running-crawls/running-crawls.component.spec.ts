@@ -68,6 +68,9 @@ describe('RunningCrawlsComponent', () => {
     expect(getComputedStyle(header).paddingInline).toBe('16px');
     expect(getComputedStyle(header).justifyContent).toBe('flex-end');
     expect(getComputedStyle(list).width).toBe('100%');
+    const scroll = getComputedStyle(list.querySelector('.scroll'));
+    expect(scroll.overflowX).toBe('auto');
+    expect(scroll.overflowY).toBe('hidden');
     expect(getComputedStyle(list).borderStyle).toBe('none');
     const headers = [...fixture.nativeElement.querySelectorAll('th')]
       .map((header: HTMLElement) => header.textContent.trim());
