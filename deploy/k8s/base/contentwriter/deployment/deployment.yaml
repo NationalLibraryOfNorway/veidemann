@@ -20,6 +20,7 @@ spec:
         app.kubernetes.io/component: contentwriter
       annotations:
         linkerd.io/inject: enabled
+        config.linkerd.io/proxy-enable-native-sidecar: "true"
     spec:
       terminationGracePeriodSeconds: 300
       securityContext:

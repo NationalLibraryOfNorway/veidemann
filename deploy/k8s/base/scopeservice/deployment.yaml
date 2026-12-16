@@ -15,6 +15,7 @@ spec:
         app.kubernetes.io/name: scopeservice
       annotations:
         linkerd.io/inject: enabled
+        config.linkerd.io/proxy-enable-native-sidecar: "true"
     spec:
       containers:
         - name: scopeservice

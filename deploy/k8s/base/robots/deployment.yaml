@@ -14,6 +14,7 @@ spec:
         app.kubernetes.io/name: robots
       annotations:
         linkerd.io/inject: enabled
+        config.linkerd.io/proxy-enable-native-sidecar: "true"
         config.linkerd.io/skip-outbound-ports: "3128"
     spec:
       containers:

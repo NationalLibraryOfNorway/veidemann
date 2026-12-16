@@ -20,6 +20,7 @@ spec:
         app.kubernetes.io/component: frontier
       annotations:
         linkerd.io/inject: enabled
+        config.linkerd.io/proxy-enable-native-sidecar: "true"
         config.linkerd.io/proxy-ephemeral-storage-request: "64Mi"
         config.linkerd.io/proxy-ephemeral-storage-limit: "256Mi"
     spec:

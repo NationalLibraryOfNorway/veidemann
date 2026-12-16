@@ -18,10 +18,7 @@ spec:
         app.kubernetes.io/component: frontier
       annotations:
         linkerd.io/inject: enabled
-        # Wait 5 seconds before blocking new requests after receiving the TERM signal.
-        # It should be enough time to ensure workers have completed.
-        # See https://linkerd.io/2.11/tasks/graceful-shutdown/.
-        config.alpha.linkerd.io/proxy-wait-before-exit-seconds: "5"
+        config.linkerd.io/proxy-enable-native-sidecar: "true"
     spec:
       containers:
         - name: frontier-queue-workers

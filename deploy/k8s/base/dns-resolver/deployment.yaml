@@ -18,6 +18,7 @@ spec:
         app.kubernetes.io/component: dns-resolver
       annotations:
         linkerd.io/inject: enabled
+        config.linkerd.io/proxy-enable-native-sidecar: "true"
     spec:
       volumes:
         - name: corefile
