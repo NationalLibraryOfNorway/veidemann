@@ -18,7 +18,7 @@ package writer
 
 import (
 	contentwriterV1 "github.com/NationalLibraryOfNorway/veidemann/api/contentwriter/v1"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
 )
 
 func fromGowarcRecordType(recordType gowarc.RecordType) contentwriterV1.RecordType {

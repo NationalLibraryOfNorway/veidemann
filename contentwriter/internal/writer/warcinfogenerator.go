@@ -21,7 +21,7 @@ import (
 	"os"
 
 	configV1 "github.com/NationalLibraryOfNorway/veidemann/api/config/v1"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
 )
 
 func (ww *warcWriter) warcInfoGenerator(recordBuilder gowarc.WarcRecordBuilder) error {
@@ -32,7 +32,7 @@ func (ww *warcWriter) warcInfoGenerator(recordBuilder gowarc.WarcRecordBuilder) 
 	if ww.subCollection != configV1.Collection_UNDEFINED {
 		payload.Set("subCollection", ww.subCollection.String())
 	}
-	payload.Set("isPartOf", ww.CollectionName())
+	payload.Set("isPartOf", ww.collectionName())
 	h, e := os.Hostname()
 	if e != nil {
 		return e

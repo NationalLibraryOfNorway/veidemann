@@ -22,7 +22,7 @@ import (
 
 	contentwriterV1 "github.com/NationalLibraryOfNorway/veidemann/api/contentwriter/v1"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/database"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -82,8 +82,7 @@ func (s *ContentWriterService) Write(stream contentwriterV1.ContentWriter_WriteS
 	for i := range records {
 		records[i] = ctx.records[int32(i)]
 	}
-	writer := s.warcWriterRegistry.GetWarcWriter(ctx.collectionConfig, ctx.meta.RecordMeta[0])
-	writeReply, err := writer.Write(ctx.meta, records...)
+	writeReply, err := s.warcWriterRegistry.Write(stream.Context(), ctx.collectionConfig, ctx.meta, records...)
 	if err != nil {
 		return status.Errorf(codes.Unknown, "failed writing record(s): %v", err)
 	}

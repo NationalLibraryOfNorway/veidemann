@@ -17,7 +17,7 @@ import (
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/upload"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/writer"
 	"github.com/minio/minio-go/v7"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
@@ -134,15 +134,12 @@ func (app *App) Run(ctx context.Context) error {
 			return fmt.Errorf("failed to initialize upload manager: %w", managerErr)
 		}
 
-		writerOpts.AfterFileCreationHook = func(filename string, size int64, warcInfoId string) error {
-			metrics.WrittenSizeBytes(size)
-			return manager.Enqueue(filename)
-		}
+		configureUploads(&writerOpts, manager)
 	}
 
 	configAdapter := rethinkdb
 	contentAdapter := &database.CrawledContentHashCache{Client: redisClient}
-	warcWriterRegistry := newWarcWriterRegistry(writerOpts, configAdapter, contentAdapter)
+	warcWriterRegistry := newWarcWriterRegistry(writerOpts, contentAdapter)
 
 	service := &ContentWriterService{
 		warcWriterRegistry: warcWriterRegistry,
@@ -160,14 +157,21 @@ func (app *App) Run(ctx context.Context) error {
 
 	slog.Info("gRPC server listening", "address", app.Addr)
 
-	g.Go(func() error { return grpcServer.Serve(listener) })
-
 	if managerEnabled {
 		// Use a ctx that survives SIGTERM
 		hardCtx := context.Background()
 		g.Go(func() error { return manager.Run(hardCtx) })
+		select {
+		case <-manager.StartupDone():
+		case <-gctx.Done():
+			_ = listener.Close()
+			manager.Close()
+			_ = telemetry.Close()
+			return normalizeShutdownError(g.Wait())
+		}
 	}
 
+	g.Go(func() error { return grpcServer.Serve(listener) })
 	app.ready.Store(true)
 
 	backgroundFailure := false
@@ -187,7 +191,7 @@ func (app *App) Run(ctx context.Context) error {
 
 	grpcServer.GracefulStop()
 
-	warcWriterRegistry.Close()
+	writerErr := warcWriterRegistry.Close()
 
 	var scanErr error
 	if managerEnabled {
@@ -201,10 +205,15 @@ func (app *App) Run(ctx context.Context) error {
 	defer cancel()
 	_ = telemetry.Shutdown(shutdownCtx)
 
-	if scanErr != nil {
-		return normalizeShutdownError(scanErr)
+	return errors.Join(writerErr, scanErr, normalizeShutdownError(g.Wait()))
+}
+
+func configureUploads(writerOpts *writer.Options, manager *upload.Manager) {
+	writerOpts.FailedFileHook = func(path string, _ error) error { return manager.Enqueue(path) }
+	writerOpts.AfterFileCreationHook = func(filename string, size int64, warcInfoId string) error {
+		metrics.WrittenSizeBytes(size)
+		return manager.Enqueue(filename)
 	}
-	return normalizeShutdownError(g.Wait())
 }
 
 func (app *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {

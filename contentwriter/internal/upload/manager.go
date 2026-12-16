@@ -45,6 +45,8 @@ type Manager struct {
 	uploadTimeout time.Duration
 
 	closeCh     chan struct{}
+	startupDone chan struct{}
+	runDone     chan struct{}
 	scannerDone chan struct{}
 	closeOnce   sync.Once
 
@@ -89,6 +91,8 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 		scanInterval:  cfg.ScanInterval,
 		uploadTimeout: cfg.UploadTimeout,
 		closeCh:       make(chan struct{}),
+		startupDone:   make(chan struct{}),
+		runDone:       make(chan struct{}),
 		scannerDone:   make(chan struct{}),
 		pending:       make(map[string]struct{}),
 	}, nil
@@ -162,7 +166,12 @@ func (m *Manager) Close() {
 	})
 }
 
+// StartupDone signals that the scan which includes unfinished WARCs has
+// completed. New writers can now safely create their own .open files.
+func (m *Manager) StartupDone() <-chan struct{} { return m.startupDone }
+
 func (m *Manager) Run(ctx context.Context) error {
+	defer close(m.runDone)
 	scannerErrCh := make(chan error, 1)
 	go m.runScanner(scannerErrCh)
 
@@ -198,6 +207,7 @@ func (m *Manager) runScanner(errCh chan<- error) {
 		return
 	}
 	m.refreshFallbackBacklogMetrics()
+	close(m.startupDone)
 
 	if m.fallbackDir == "" || m.uploader == nil {
 		return
@@ -262,6 +272,8 @@ func (m *Manager) enqueue(path string) error {
 	}
 
 	select {
+	case <-m.runDone:
+		return ErrManagerClosed
 	case <-m.closeCh:
 		return ErrManagerClosed
 	default:
@@ -276,6 +288,9 @@ func (m *Manager) enqueue(path string) error {
 	m.mu.Unlock()
 
 	select {
+	case <-m.runDone:
+		m.clearPending(cleanPath)
+		return ErrManagerClosed
 	case <-m.closeCh:
 		m.clearPending(cleanPath)
 		return ErrManagerClosed

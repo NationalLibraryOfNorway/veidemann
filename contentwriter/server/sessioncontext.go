@@ -26,7 +26,7 @@ import (
 	contentwriterV1 "github.com/NationalLibraryOfNorway/veidemann/api/contentwriter/v1"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/database"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/writer"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
 )
 
 type writeSessionContext struct {
@@ -106,9 +106,13 @@ func (s *writeSessionContext) validateSession(ctx context.Context) error {
 		return fmt.Errorf("collection with id '%s' is missing or insufficient: %s", s.meta.GetCollectionRef().Id, collectionConfig)
 	}
 	s.collectionConfig = collectionConfig
+	count := len(s.recordBuilders)
+	if count == 0 || count != len(s.meta.RecordMeta) {
+		return errors.New("record data and metadata do not match")
+	}
 	for k, rb := range s.recordBuilders {
 		recordMeta, ok := s.meta.RecordMeta[k]
-		if !ok {
+		if !ok || recordMeta == nil || k < 0 || int(k) >= count {
 			return fmt.Errorf("missing metadata for record num: %d", k)
 		}
 
@@ -127,19 +131,24 @@ func (s *writeSessionContext) validateSession(ctx context.Context) error {
 			rb.AddWarcHeader(gowarc.WarcConcurrentTo, "<urn:uuid:"+wct+">")
 		}
 
+		// Build transfers ownership to the record or closes the builder on failure.
+		delete(s.recordBuilders, k)
 		wr, validationErrors, err := rb.Build()
 		if err != nil {
 			return fmt.Errorf("failed to build record number %d: %w", k, err)
 		}
+		s.records[k] = wr
 		if err := errors.Join(validationErrors...); err != nil {
 			return fmt.Errorf("failed to validate record number %d: %w", k, err)
 		}
-		s.records[k] = wr
 	}
 	return nil
 }
 
 func (s *writeSessionContext) cancelSession() {
+	for _, r := range s.records {
+		_ = r.Close()
+	}
 	for _, rb := range s.recordBuilders {
 		_ = rb.Close()
 	}

@@ -59,6 +59,7 @@ func TestManagerStartupScanUploadsExistingFiles(t *testing.T) {
 	fallbackDir := filepath.Join(fallbackRoot, instanceID)
 	assert.NoError(t, os.MkdirAll(fallbackDir, 0o755))
 	warcFile := writeUploadFile(t, warcDir, "existing.warc")
+	unfinished := writeUploadFile(t, warcDir, "existing.warc.gz.open")
 	fallbackFile := writeUploadFile(t, fallbackDir, "retry.warc.gz")
 	uploader := &stubUploader{}
 
@@ -77,16 +78,16 @@ func TestManagerStartupScanUploadsExistingFiles(t *testing.T) {
 	errCh := make(chan error, 1)
 	go func() { errCh <- manager.Run(context.Background()) }()
 
-	assert.Eventually(t, func() bool {
-		_, warcErr := os.Stat(warcFile)
-		_, fallbackErr := os.Stat(fallbackFile)
-		return errors.Is(warcErr, os.ErrNotExist) &&
-			errors.Is(fallbackErr, os.ErrNotExist) &&
-			len(uploader.Calls()) == 2
-	}, time.Second, 10*time.Millisecond)
-
+	<-manager.StartupDone()
+	shutdown := writeUploadFile(t, warcDir, "shutdown.warc.open")
+	assert.NoError(t, manager.ScanNow())
 	manager.Close()
 	assert.NoError(t, <-errCh)
+	expected := []string{warcFile, unfinished, fallbackFile, shutdown}
+	assert.ElementsMatch(t, expected, uploader.Calls())
+	for _, path := range expected {
+		assert.NoFileExists(t, path)
+	}
 }
 
 func TestManagerDeduplicatesQueuedPaths(t *testing.T) {

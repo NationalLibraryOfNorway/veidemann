@@ -17,59 +17,99 @@
 package server
 
 import (
-	"log/slog"
+	"context"
+	"errors"
+	"os"
 	"sync"
 
 	configV1 "github.com/NationalLibraryOfNorway/veidemann/api/config/v1"
 	contentwriterV1 "github.com/NationalLibraryOfNorway/veidemann/api/contentwriter/v1"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/database"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/writer"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
+	"google.golang.org/protobuf/proto"
 )
 
 type WarcWriter interface {
-	Write(meta *contentwriterV1.WriteRequestMeta, record ...gowarc.WarcRecord) (*contentwriterV1.WriteReply, error)
+	Write(ctx context.Context, meta *contentwriterV1.WriteRequestMeta, record ...gowarc.WarcRecord) (*contentwriterV1.WriteReply, error)
 	Close() error
+}
+
+type collectionWriter struct {
+	config *configV1.ConfigObject
+	writer WarcWriter
+	namer  gowarc.PatternNameGenerator
+	active sync.WaitGroup
 }
 
 type warcWriterRegistry struct {
 	writerOpts     writer.Options
-	dbAdapter      database.ConfigAdapter
 	contentAdapter database.ContentAdapter
-	warcWriters    map[string]WarcWriter
 	lock           sync.Mutex
+	writers        map[string]*collectionWriter
+	closed         bool
+	closeErr       error
 }
 
-func newWarcWriterRegistry(writerOpts writer.Options, db database.ConfigAdapter, content database.ContentAdapter) *warcWriterRegistry {
-	return &warcWriterRegistry{
-		writerOpts:     writerOpts,
-		warcWriters:    make(map[string]WarcWriter),
-		dbAdapter:      db,
-		contentAdapter: content,
-	}
+func newWarcWriterRegistry(opts writer.Options, content database.ContentAdapter) *warcWriterRegistry {
+	return &warcWriterRegistry{writerOpts: opts, contentAdapter: content, writers: make(map[string]*collectionWriter)}
 }
 
-func (w *warcWriterRegistry) GetWarcWriter(collection *configV1.ConfigObject, recordMeta *contentwriterV1.WriteRequestMeta_RecordMeta) WarcWriter {
+// Admission is serialized with replacement and shutdown. Active batches release
+// their slot without taking the registry lock.
+func (w *warcWriterRegistry) acquire(collection *configV1.ConfigObject, sub configV1.Collection_SubCollectionType) (*collectionWriter, error) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
-
-	key := collection.GetMeta().GetName() + "#" + recordMeta.GetSubCollection().String()
-	if ww, ok := w.warcWriters[key]; ok {
-		return ww
+	if w.closed {
+		return nil, os.ErrClosed
 	}
-	ww := writer.New(w.writerOpts, w.dbAdapter, w.contentAdapter, collection, recordMeta)
-	w.warcWriters[key] = ww
-	return ww
-}
-
-func (w *warcWriterRegistry) Close() {
-	w.lock.Lock()
-	defer w.lock.Unlock()
-
-	for _, ww := range w.warcWriters {
-		err := ww.Close()
+	key := collection.GetMeta().GetName() + "#" + sub.String()
+	slot := w.writers[key]
+	if slot == nil {
+		slot = &collectionWriter{}
+		w.writers[key] = slot
+	}
+	if slot.writer != nil && !proto.Equal(slot.config, collection) {
+		slot.active.Wait()
+		err := slot.writer.Close()
+		slot.writer = nil
 		if err != nil {
-			slog.Error("Failed to close WarcWriter", "error", err)
+			return nil, err
 		}
 	}
+	if slot.writer == nil {
+		slot.config = proto.CloneOf(collection)
+		ww, err := writer.New(w.writerOpts, w.contentAdapter, slot.config, sub, &slot.namer)
+		if err != nil {
+			return nil, err
+		}
+		slot.writer = ww
+	}
+	slot.active.Add(1)
+	return slot, nil
+}
+
+func (w *warcWriterRegistry) Write(ctx context.Context, collection *configV1.ConfigObject, meta *contentwriterV1.WriteRequestMeta, records ...gowarc.WarcRecord) (*contentwriterV1.WriteReply, error) {
+	slot, err := w.acquire(collection, meta.RecordMeta[0].GetSubCollection())
+	if err != nil {
+		return nil, err
+	}
+	defer slot.active.Done()
+	return slot.writer.Write(ctx, meta, records...)
+}
+
+func (w *warcWriterRegistry) Close() error {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	if !w.closed {
+		w.closed = true
+		for _, slot := range w.writers {
+			slot.active.Wait()
+			if slot.writer != nil {
+				w.closeErr = errors.Join(w.closeErr, slot.writer.Close())
+			}
+		}
+		clear(w.writers)
+	}
+	return w.closeErr
 }

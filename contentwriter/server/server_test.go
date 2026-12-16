@@ -37,7 +37,7 @@ import (
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/flags"
 	"github.com/NationalLibraryOfNorway/veidemann/contentwriter/internal/writer"
 	"github.com/go-redis/redismock/v9"
-	"github.com/nationallibraryofnorway/gowarc/v5"
+	"github.com/nationallibraryofnorway/gowarc/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -92,8 +92,8 @@ func newServerAndClient(settings *flags.Mock) serverAndClient {
 			WarcVersion: gowarc.V1_1,
 			Flush:       true,
 			PoolSize:    settings.WarcWriterPoolSize(),
+			Now:         func() time.Time { return time.Date(2000, 10, 10, 2, 59, 59, 0, time.UTC) },
 		},
-		dbMockConn,
 		&database.CrawledContentHashCache{
 			Client: rdb,
 		},
@@ -257,10 +257,6 @@ var writeReq2 = writeRequests{
 func TestContentWriterService_Write(t *testing.T) {
 	testSettings := flags.NewMock(t.TempDir(), 1)
 
-	writer.Now = func() time.Time {
-		return time.Date(2000, 10, 10, 2, 59, 59, 0, time.UTC)
-	}
-
 	serverAndClient := newServerAndClient(testSettings)
 	redisMock := serverAndClient.redisMock
 	redisMock.ExpectHGet(
@@ -325,10 +321,6 @@ func TestContentWriterService_Write(t *testing.T) {
 
 func TestContentWriterService_Write_Compressed(t *testing.T) {
 	testSettings := flags.NewMock(t.TempDir(), 1)
-
-	writer.Now = func() time.Time {
-		return time.Date(2000, 10, 10, 2, 59, 59, 0, time.UTC)
-	}
 
 	serverAndClient := newServerAndClient(testSettings)
 	redisMock := serverAndClient.redisMock
@@ -397,10 +389,11 @@ func checkFinalizedArchive(t *testing.T, dir string, reply *contentwriterV1.Writ
 	t.Helper()
 	ref := strings.Split(reply.Meta.RecordMeta[0].StorageRef, ":")
 	require.Len(t, ref, 3)
-	reader, err := gowarc.NewWarcFileReader(filepath.Join(dir, ref[1]), 0, gowarc.WithFixDigest(false))
+	reader, err := gowarc.Open(filepath.Join(dir, ref[1]), gowarc.ReaderConfig{}, gowarc.WithFixDigest(false))
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, reader.Close()) }()
 
+	var infoID string
 	count := 0
 	for entry, err := range reader.Records() {
 		defer func() { assert.NoError(t, entry.Close()) }()
@@ -410,6 +403,7 @@ func checkFinalizedArchive(t *testing.T, dir string, reply *contentwriterV1.Writ
 		count++
 		if count == 1 {
 			require.Equal(t, gowarc.Warcinfo, record.Type())
+			infoID = record.RecordId()
 			require.Zero(t, entry.Offset)
 			continue
 		}
@@ -418,6 +412,20 @@ func checkFinalizedArchive(t *testing.T, dir string, reply *contentwriterV1.Writ
 		require.Equal(t, toGowarcRecordType(meta.Type), record.Type())
 		require.Equal(t, meta.StorageRef, fmt.Sprintf("warcfile:%s:%d", ref[1], entry.Offset))
 		header := record.WarcHeader()
+		require.Equal(t, infoID, header.GetId(gowarc.WarcWarcinfoID))
+		for _, other := range reply.Meta.RecordMeta {
+			if other != meta {
+				require.Contains(t, header.GetAll(gowarc.WarcConcurrentTo), "<urn:uuid:"+other.WarcId+">")
+			}
+		}
+		seek, err := gowarc.Open(filepath.Join(dir, ref[1]), gowarc.ReaderConfig{Offset: entry.Offset})
+		require.NoError(t, err)
+		defer func() { assert.NoError(t, seek.Close()) }()
+		found, err := seek.Next()
+		require.NoError(t, err)
+		defer func() { assert.NoError(t, found.Close()) }()
+		require.Equal(t, entry.Position, found.Position)
+		require.Equal(t, "urn:uuid:"+meta.WarcId, found.WarcRecord.RecordId())
 		require.Equal(t, "<urn:uuid:"+meta.WarcId+">", header.Get(gowarc.WarcRecordID))
 		require.Equal(t, meta.BlockDigest, header.Get(gowarc.WarcBlockDigest))
 		require.Equal(t, meta.PayloadDigest, header.Get(gowarc.WarcPayloadDigest))
@@ -427,10 +435,6 @@ func checkFinalizedArchive(t *testing.T, dir string, reply *contentwriterV1.Writ
 
 func TestContentWriterService_WriteRevisit(t *testing.T) {
 	testSettings := flags.NewMock(t.TempDir(), 1)
-
-	writer.Now = func() time.Time {
-		return time.Date(2000, 10, 10, 2, 59, 59, 0, time.UTC)
-	}
 
 	serverAndClient := newServerAndClient(testSettings)
 
@@ -584,7 +588,7 @@ func TestChunkedCaptureDigestsAndRevisits(t *testing.T) {
 		require.Len(t, ref, 3)
 		offset, err := strconv.ParseInt(ref[2], 10, 64)
 		require.NoError(t, err)
-		f, err := gowarc.NewWarcFileReader(filepath.Join(dir, ref[1]+".open"), offset)
+		f, err := gowarc.Open(filepath.Join(dir, ref[1]+".open"), gowarc.ReaderConfig{Offset: offset})
 		require.NoError(t, err)
 		defer func() { assert.NoError(t, f.Close()) }()
 		rec, err := f.Next()
@@ -610,5 +614,30 @@ func TestChunkedCaptureDigestsAndRevisits(t *testing.T) {
 			require.Equal(t, header+body, string(data))
 			require.Equal(t, fmt.Sprintf("sha1:%X", sha1.Sum(data)), m.BlockDigest)
 		}
+	}
+}
+
+func TestWriteRPCRejectsWriterFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pool int
+		want string
+	}{
+		{"initialization", 0, "writer count"},
+		{"write", 1, "wrote 0 of 2 records"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := newServerAndClient(flags.NewMock(filepath.Join(t.TempDir(), "missing"), tc.pool))
+			defer service.close()
+			service.registry.contentAdapter = captureIndex{}
+			stream, err := service.client.Write(t.Context())
+			require.NoError(t, err)
+			for _, req := range writeReq1 {
+				require.NoError(t, stream.Send(req))
+			}
+			reply, err := stream.CloseAndRecv()
+			require.ErrorContains(t, err, tc.want)
+			require.Nil(t, reply)
+		})
 	}
 }
