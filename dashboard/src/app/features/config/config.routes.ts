@@ -12,11 +12,6 @@ export const routes: Routes = [
       ),
   },
   {
-    path: 'discovered',
-    canActivate: [GuardService],
-    loadComponent: () => import('./containers/discovered/discovered.component').then(m => m.DiscoveredComponent),
-  },
-  {
     path: ':kind',
     loadComponent: () =>
       import('./config').then((m) => m.ConfigComponent),

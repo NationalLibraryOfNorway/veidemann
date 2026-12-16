@@ -107,21 +107,3 @@ og på den måten gi høsteren en [crawlconfig](../crawlconfig).
 Lagre eller forkast endringer før du bruker flytteknappen. Du kan velge en ny
 entitet eller koble seeden fra den nåværende entiteten. Høstejobbene beholdes.
 ID-en til den forrige entiteten lagres som en etikett.
-
-#### Oppdagede seeds
-
-Under **Discovered seeds** vises nettsteder som er oppdaget utenfor avgrensningen
-til en høsting. De nyeste vises først. Søk på et eksakt vertsnavn eller åpne
-en rad for å se hvor nettstedet ble oppdaget.
-
-Velg én eller flere rader og trykk på **Create seeds**. Du kan velge entitet
-og høstejobber for hele utvalget. Hver seed får en ny ID, selv om vertsnavnet
-finnes fra før. Lagring starter ingen høsting.
-
-Har du rett til å slette oppdagelser, fjernes raden etter vellykket lagring.
-Ellers vises den igjen når du oppdaterer listen. En feil under opprydding
-påvirker ikke lagrede seeds. Hvis du mangler bekreftelse på lagring, bør du
-sjekke seedlisten før du prøver igjen for å unngå duplikater.
-
-**Delete** fjerner oppdagelsen uten å endre konfigurerte seeds.
-Nettstedet kan oppdages på nytt.

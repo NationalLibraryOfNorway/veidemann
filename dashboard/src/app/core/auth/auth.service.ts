@@ -194,10 +194,6 @@ export class AuthService {
       can('read', reports);
     }
 
-    if (this.isReadonly()) {
-      can('read', ['configs', 'discovered']);
-    }
-
     if (this.isAnyUser()) {
       can('read', 'home');
     }
