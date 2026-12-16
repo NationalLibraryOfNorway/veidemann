@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import {AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, ViewChild, inject} from '@angular/core';
 import {FormBuilder, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MAT_DIALOG_DATA, MatDialogModule, MatDialogRef} from '@angular/material/dialog';
@@ -16,6 +17,7 @@ export interface AnnotationEditDialogData {
 export type AnnotationEditDialogResult = AnnotationEditDialogData;
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-annotation-edit-dialog',
   templateUrl: './annotation-edit-dialog.component.html',
   styleUrls: ['./annotation-edit-dialog.component.scss'],

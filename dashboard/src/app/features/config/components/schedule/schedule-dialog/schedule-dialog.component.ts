@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,inject,OnInit } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,6 +13,7 @@ import { ConfigDialogData } from '../../../func';
 import { MetaComponent } from '../../meta/meta.component';
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-schedule-dialog',
   templateUrl: './schedule-dialog.component.html',
   styleUrls: ['./schedule-dialog.component.css'],

@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,inject,OnInit } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -15,6 +16,7 @@ import { DurationPickerComponent } from '../../durationpicker/duration-picker';
 import { MetaComponent } from '../../meta/meta.component';
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-crawlhostgroupconfig-dialog',
   templateUrl: './crawlhostgroupconfig-dialog.component.html',
   styleUrls: ['../crawlhostgroupconfig-details/crawlhostgroupconfig-details.component.scss'],

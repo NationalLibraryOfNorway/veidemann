@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,inject,OnInit } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,6 +15,7 @@ import { SelectorComponent } from '../../selector/selector.component';
 
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-browserconfig-dialog',
   templateUrl: './browserconfig-dialog.component.html',
   styleUrls: ['./browserconfig-dialog.component.css'],

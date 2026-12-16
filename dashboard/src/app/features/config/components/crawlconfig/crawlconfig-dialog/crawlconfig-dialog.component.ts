@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,inject,OnInit } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,6 +13,7 @@ import { MetaComponent } from '../../meta/meta.component';
 import {MatCheckboxModule} from '@angular/material/checkbox';
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-crawlconfig-dialog',
   templateUrl: './crawlconfig-dialog.component.html',
   styleUrls: ['./crawlconfig-dialog.component.css'],

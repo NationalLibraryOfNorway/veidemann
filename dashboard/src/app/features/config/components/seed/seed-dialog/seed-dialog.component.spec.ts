@@ -32,6 +32,34 @@ describe('SeedDialogComponent', () => {
     fixture = TestBed.createComponent(SeedDialogComponent);
   });
 
+  it.each([{ctrlKey: true}, {metaKey: true}])('submits from the URL field with %o and Enter', modifiers => {
+    vi.spyOn(fixture.componentInstance, 'canSave', 'get').mockReturnValue(true);
+    fixture.detectChanges();
+    const url = fixture.nativeElement.querySelector('textarea[formControlName="name"]');
+    const save = fixture.nativeElement.querySelector('button[aria-keyshortcuts]');
+    const click = vi.spyOn(save, 'click').mockImplementation(() => undefined);
+    const event = new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true, ...modifiers});
+
+    url.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(click).toHaveBeenCalledOnce();
+  });
+
+  it('preserves newline keys and ignores repeated shortcuts and composition', () => {
+    fixture.detectChanges();
+    const url = fixture.nativeElement.querySelector('textarea[formControlName="name"]');
+    const save = fixture.nativeElement.querySelector('button[aria-keyshortcuts]');
+    const click = vi.spyOn(save, 'click').mockImplementation(() => undefined);
+    for (const modifiers of [{}, {shiftKey: true}, {ctrlKey: true, isComposing: true}]) {
+      const event = new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true, ...modifiers});
+      url.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    url.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, ctrlKey: true, repeat: true}));
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it('renders an inverted, unlabeled Active toggle last in the tab order', async () => {
     fixture.detectChanges();
     const toggle = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSlideToggleHarness);

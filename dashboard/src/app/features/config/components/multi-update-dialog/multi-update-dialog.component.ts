@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../config-dialog-submit.directive';
 import {
   AfterViewInit,
   ChangeDetectorRef,
@@ -40,6 +41,7 @@ export interface MultiUpdateSection {
 }
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-multi-update-dialog',
   templateUrl: './multi-update-dialog.component.html',
   styleUrls: ['../mass-update-dialog.scss'],

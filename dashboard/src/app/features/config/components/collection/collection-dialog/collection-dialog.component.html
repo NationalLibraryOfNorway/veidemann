@@ -45,7 +45,7 @@
 @if (canEdit) {
   <mat-dialog-actions>
     @if (showSave) {
-      <button mat-raised-button
+      <button aria-keyshortcuts="Control+Enter Meta+Enter" mat-raised-button
         [disabled]="!canSave"
         [color]="validFileSize ? 'accent' : 'warn'"
         [matTooltip]="validFileSize ? null : 'Save config knowing the consequences of not setting file size'"
@@ -53,7 +53,7 @@
         i18n-matTooltip="@@collectionSaveConfigWithoutFileSizeTooltip"><ng-container i18n="@@commonButtonSave">SAVE</ng-container></button>
     }
     @if (!showSave) {
-      <button mat-raised-button
+      <button aria-keyshortcuts="Control+Enter Meta+Enter" mat-raised-button
         [disabled]="!canUpdate"
         [color]="validFileSize ? 'accent' : 'warn'"
         [matTooltip]="validFileSize ? null : 'Update config knowing the consequences of not setting file size'"

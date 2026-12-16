@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,OnInit,inject } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,6 +13,7 @@ import {MatSlideToggleModule} from '@angular/material/slide-toggle';
 import {MatTooltipModule} from '@angular/material/tooltip';
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-entity-dialog',
   templateUrl: './seed-dialog.component.html',
   styleUrls: ['../../config-status-toggle.scss'],

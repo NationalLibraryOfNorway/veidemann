@@ -36,6 +36,22 @@ describe('AnnotationEditDialogComponent', () => {
     await fixture.whenStable();
   });
 
+  it('only applies changes with Ctrl+Enter when Apply is enabled', () => {
+    const input = fixture.nativeElement.querySelector('input[formControlName="value"]');
+    const submit = () => input.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true,
+    }));
+
+    submit();
+    expect(dialogRef.close).not.toHaveBeenCalled();
+
+    component.value.setValue('new.example');
+    component.value.markAsDirty();
+    fixture.detectChanges();
+    submit();
+    expect(dialogRef.close).toHaveBeenCalledOnce();
+  });
+
   it('initializes the form and selects the value field', () => {
     const valueInput = fixture.nativeElement.querySelector('input[formcontrolname="value"]') as HTMLInputElement;
     const applyButton = fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement;

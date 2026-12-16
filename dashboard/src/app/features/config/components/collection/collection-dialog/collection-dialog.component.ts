@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,OnInit,inject } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,6 +17,7 @@ import {SubcollectionChipsComponent} from '../subcollection-chips/subcollection-
 import {MatCheckboxModule} from '@angular/material/checkbox';
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-collection-dialog',
   templateUrl: './collection-dialog.component.html',
   styleUrls: ['./collection-dialog.component.css'],

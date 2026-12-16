@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,OnInit,inject } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,6 +9,7 @@ import { ConfigDialogData } from '../../../func';
 import { MetaComponent } from '../../meta/meta.component';
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-entity-dialog',
   templateUrl: './entity-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

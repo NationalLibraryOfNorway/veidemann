@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,inject,OnInit } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -11,6 +12,7 @@ import { ConfigObject } from '../../../../../shared/models/config';
 import { ConfigDialogData } from '../../../func';
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-rolemapping-dialog',
   templateUrl: './rolemapping-dialog.component.html',
   styleUrls: ['./rolemapping-dialog.component.css'],

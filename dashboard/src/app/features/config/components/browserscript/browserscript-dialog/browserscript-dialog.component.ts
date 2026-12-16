@@ -1,3 +1,4 @@
+import {ConfigDialogSubmitDirective} from '../../config-dialog-submit.directive';
 import { ChangeDetectionStrategy,Component,inject,OnInit } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { BrowserScriptDetailsComponent } from '..';
@@ -16,6 +17,7 @@ import { MetaComponent } from '../../meta/meta.component';
 
 
 @Component({
+  hostDirectives: [ConfigDialogSubmitDirective],
   selector: 'app-browserscript-dialog',
   templateUrl: './browserscript-dialog.component.html',
   styleUrls: ['./browserscript-dialog.component.css'],

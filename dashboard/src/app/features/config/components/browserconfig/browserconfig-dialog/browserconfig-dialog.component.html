@@ -89,12 +89,12 @@
 @if (canEdit) {
   <mat-dialog-actions>
     @if (showSave) {
-      <button mat-raised-button color="primary"
+      <button aria-keyshortcuts="Control+Enter Meta+Enter" mat-raised-button color="primary"
         [disabled]="!canSave"
         [mat-dialog-close]="onDialogClose()"><ng-container i18n="@@commonButtonSave">SAVE</ng-container></button>
     }
     @if (!showSave) {
-      <button mat-raised-button color="accent"
+      <button aria-keyshortcuts="Control+Enter Meta+Enter" mat-raised-button color="accent"
         [disabled]="!canUpdate"
         [mat-dialog-close]="onDialogClose()"><ng-container i18n="@@commonButtonUpdate">UPDATE</ng-container></button>
     }
