@@ -128,7 +128,7 @@ mat-card-header.card-header-with-helpers {
 .report-filter-toolbar {
   box-sizing: border-box;
   min-width: 0;
-  padding: 16px;
+  padding: 16px 16px 8px;
 }
 
 .report-filter-controls {
@@ -140,7 +140,7 @@ mat-card-header.card-header-with-helpers {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -169,7 +169,7 @@ mat-card-header.card-header-with-helpers {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .report-status-filter-row mat-chip-listbox {
@@ -186,7 +186,7 @@ mat-card-header.card-header-with-helpers {
   flex: 0 0 100%;
   min-width: 0;
   align-items: flex-end;
-  gap: 12px;
+  gap: 8px;
 }
 
 .report-status-controls-row > .report-status-filter {

@@ -8,7 +8,7 @@
   align-items: start;
   flex-wrap: wrap;
   min-width: 0;
-  gap: 12px;
+  gap: 8px;
 }
 
 .query-fields > .mat-mdc-form-field {
@@ -66,5 +66,11 @@
   .script-type-filter {
     flex-basis: 100%;
     width: 100%;
+  }
+}
+
+@media (max-width: 359px) {
+  .search-form mat-label {
+    font-size: 14px;
   }
 }

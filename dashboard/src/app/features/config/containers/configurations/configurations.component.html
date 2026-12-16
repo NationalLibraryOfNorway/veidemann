@@ -5,6 +5,17 @@
     @if (currentKind(); as kind) {
         <div class="filter-toolbar" aria-label="Configuration filters"
           i18n-aria-label="@@configurationFiltersLabel">
+          @if (can('create', Kind[kind]) && showCreateButton()) {
+            <button class="create-fab" mat-fab type="button"
+              [disabled]="selectionMode()"
+              (click)="onCreateConfigWithDialog()"
+              aria-label="Create a new configuration"
+              i18n-aria-label="@@configurationSideBarMenuAddConfigButtonTooltip"
+              matTooltip="Create a new configuration"
+              i18n-matTooltip="@@configurationSideBarMenuAddConfigButtonTooltip">
+              <mat-icon>add</mat-icon>
+            </button>
+          }
           <app-config-query class="filter-controls"
             [options]="options$ | async"
             [query]="query()"
@@ -19,8 +30,7 @@
           (removeFilter)="onRemoveFilter($event)">
         </app-active-filter-chips>
         @let total = totalLength();
-        <div class="result-content flex-fill"
-          [class.has-create-fab]="can('create', Kind[kind]) && showCreateButton()">
+        <div class="result-content flex-fill">
         @switch (kind) {
           @default {
             <div class="layout-column flex-fill">
@@ -382,16 +392,5 @@
           }
         }
         </div>
-        @if (can('create', Kind[kind]) && showCreateButton()) {
-          <button class="create-fab" mat-fab type="button"
-            [disabled]="selectionMode()"
-            (click)="onCreateConfigWithDialog()"
-            aria-label="Create a new configuration"
-            i18n-aria-label="@@configurationSideBarMenuAddConfigButtonTooltip"
-            matTooltip="Create a new configuration"
-            i18n-matTooltip="@@configurationSideBarMenuAddConfigButtonTooltip">
-            <mat-icon>add</mat-icon>
-          </button>
-        }
     }
 </div>

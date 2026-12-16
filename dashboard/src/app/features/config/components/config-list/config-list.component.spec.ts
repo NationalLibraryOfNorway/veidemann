@@ -214,7 +214,7 @@ describe('ConfigListComponent', () => {
     const summary = header.querySelector('.selection-summary') as HTMLElement;
     expect(masterElement.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(actions.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(summary.textContent.replace(/\s+/g, ' ').trim()).toBe('1 configurations of 2 selected.');
+    expect(summary.querySelector('.selection-message').textContent.replace(/\s+/g, ' ').trim()).toContain('1 configurations of 2 selected.');
     expect(getComputedStyle(summary).justifyContent).toBe('center');
     expect(getComputedStyle(summary).textAlign).toBe('center');
     expect(header.querySelector('.result-count')).toBeNull();
@@ -223,7 +223,7 @@ describe('ConfigListComponent', () => {
     expect(component.selection.selected).toEqual([first, second]);
     expect(await master.isChecked()).toBe(true);
     expect(await master.isIndeterminate()).toBe(false);
-    expect(summary.textContent.replace(/\s+/g, ' ').trim()).toBe('All 2 configurations of 2 selected.');
+    expect(summary.querySelector('.selection-message').textContent.replace(/\s+/g, ' ').trim()).toContain('All 2 configurations of 2 selected.');
 
     await master.uncheck();
     expect(component.selection.selected).toEqual([]);
@@ -469,6 +469,7 @@ describe('ConfigListComponent', () => {
     });
     component.showStateFilter = true;
     component.showOrderControl = true;
+    component.showDecorationToggle = true;
     component.disabledFilter = true;
     component.sortActive = 'name';
     component.sortDirection = 'asc';
@@ -495,6 +496,19 @@ describe('ConfigListComponent', () => {
     expect(getComputedStyle(controls).marginInlineStart).toBe('24px');
     expect(order.textContent).toContain('Name: A–Z');
     expect((order as HTMLButtonElement).disabled).toBe(true);
+    const name = controls.querySelector<HTMLElement>('.name-sort-header');
+    expect(name.classList.contains('mat-sort-header-disabled')).toBe(true);
+    expect(name.hasAttribute('inert')).toBe(true);
+    name.click();
+    name.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', keyCode: 13, bubbles: true}));
+    const decorations = [...fixture.nativeElement.querySelectorAll('.decoration-toggle button')] as HTMLButtonElement[];
+    expect(decorations).toHaveLength(2);
+    for (const button of decorations) {
+      expect(button.disabled).toBe(true);
+      expect(button.closest('[inert]')).not.toBeNull();
+      button.click();
+    }
+    expect(component.rowDecorations()).toEqual(['labels']);
 
     const [deactivated, active] = [...states.querySelectorAll('button')] as HTMLButtonElement[];
     expect(deactivated.getAttribute('aria-pressed')).toBe('true');
@@ -510,6 +524,9 @@ describe('ConfigListComponent', () => {
     expect(fixture.nativeElement.querySelector('.selection-actions')).toBeNull();
     expect(fixture.nativeElement.querySelector('.order-control')?.textContent).toContain('Name: A–Z');
     expect(deactivated.getAttribute('aria-pressed')).toBe('true');
+    expect(name.classList.contains('mat-sort-header-disabled')).toBe(false);
+    expect(name.hasAttribute('inert')).toBe(false);
+    expect(decorations.every(button => !button.disabled && !button.closest('[inert]'))).toBe(true);
     expect((fixture.nativeElement.querySelector('.order-control') as HTMLButtonElement).disabled).toBe(false);
     expect((fixture.nativeElement.querySelector('.stateful-filter-button') as HTMLButtonElement).disabled).toBe(false);
   });
@@ -542,7 +559,7 @@ describe('ConfigListComponent', () => {
     expect(await master.isChecked()).toBe(true);
   });
 
-  it('offers database selection only through a chip and changes it to removal', async () => {
+  it('offers database selection as a text button alongside Clear selection', async () => {
     const rows = new Subject<ConfigObject>();
     const first = new ConfigObject({id: 'one', kind: component.Kind.SEED, meta: new Meta({name: 'One'})});
     const second = new ConfigObject({id: 'two', kind: component.Kind.SEED, meta: new Meta({name: 'Two'})});
@@ -562,11 +579,12 @@ describe('ConfigListComponent', () => {
     fixture.detectChanges();
     const master = await loader.getHarness(MatCheckboxHarness.with({selector: '.master-selection-control'}));
 
-    let chip = fixture.nativeElement.querySelector('.database-selection-chip') as HTMLElement;
+    const selectAll = fixture.nativeElement.querySelector('.select-all-in-database') as HTMLButtonElement;
+    expect(selectAll.matches('button[mat-button]')).toBe(true);
     expect(fixture.nativeElement.querySelector('.selection-summary').textContent.replace(/\s+/g, ' ').trim())
       .toContain('All 1 seeds of 3 selected.');
-    expect(chip.textContent.trim()).toBe('Select all 3 seeds in the database.');
-    chip.click();
+    expect(selectAll.textContent.trim()).toBe('Select all 3 seeds in the database.');
+    selectAll.click();
     fixture.detectChanges();
 
     expect(selectAllCount).toBe(1);
@@ -574,8 +592,8 @@ describe('ConfigListComponent', () => {
     expect(await master.isChecked()).toBe(true);
     expect(fixture.nativeElement.querySelector('.selection-summary').textContent)
       .toContain('All 3 seeds in the database are selected.');
-    chip = fixture.nativeElement.querySelector('.database-selection-chip') as HTMLElement;
-    expect(chip.textContent.trim()).toBe('Remove the selection');
+    expect(fixture.nativeElement.querySelector('.select-all-in-database')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.selection-message .clear-selection').textContent.trim()).toBe('Clear selection');
 
     const emissionCount = selections.length;
     rows.next(second);
@@ -592,14 +610,11 @@ describe('ConfigListComponent', () => {
     component.onCheckboxToggle(first);
     component.onMasterCheckboxToggle(true);
     fixture.detectChanges();
-    chip = fixture.nativeElement.querySelector('.database-selection-chip') as HTMLElement;
-    chip.click();
+    fixture.nativeElement.querySelector('.select-all-in-database').click();
     fixture.detectChanges();
-    chip = fixture.nativeElement.querySelector('.database-selection-chip') as HTMLElement;
-    const space = new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true});
-    chip.dispatchEvent(space);
+    expect(component.allSelected()).toBe(true);
+    fixture.nativeElement.querySelector('.selection-message .clear-selection').click();
     fixture.detectChanges();
-    expect(space.defaultPrevented).toBe(true);
     expect(component.allSelected()).toBe(false);
     expect(component.selection.selected).toEqual([]);
     expect(fixture.nativeElement.querySelector('.selection-summary')).toBeNull();
@@ -619,13 +634,13 @@ describe('ConfigListComponent', () => {
 
     const summary = fixture.nativeElement.querySelector('.selection-summary') as HTMLElement;
     const subtitle = fixture.nativeElement.querySelector('.item-row .mat-mdc-list-item-line') as HTMLElement;
-    expect(summary.textContent.replace(/\s+/g, ' ').trim()).toBe('1 seeds selected.');
+    expect(summary.querySelector('.selection-message').textContent.replace(/\s+/g, ' ').trim()).toContain('1 seeds selected.');
     expect(getComputedStyle(summary).fontSize).toBe(getComputedStyle(subtitle).fontSize);
     expect(getComputedStyle(summary).lineHeight).toBe(getComputedStyle(subtitle).lineHeight);
 
     const master = await loader.getHarness(MatCheckboxHarness.with({selector: '.master-selection-control'}));
     await master.check();
-    expect(summary.textContent.replace(/\s+/g, ' ').trim()).toBe('All 2 seeds selected.');
+    expect(summary.querySelector('.selection-message').textContent.replace(/\s+/g, ' ').trim()).toContain('All 2 seeds selected.');
   });
 
   it('does not offer database selection when all matching rows are loaded', () => {
@@ -640,7 +655,7 @@ describe('ConfigListComponent', () => {
     component.onCheckboxToggle(row);
     fixture.detectChanges();
     expect(component.allSelected()).toBe(false);
-    expect(fixture.nativeElement.querySelector('.database-selection-chip')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.select-all-in-database')).toBeNull();
   });
 
   it.each([
@@ -1320,7 +1335,8 @@ describe('ConfigListComponent', () => {
       dataSource.goToPage(1);
       fixture.detectChanges();
 
-      (fixture.nativeElement.querySelector('.clear-selection') as HTMLElement).click();
+      const count = fixture.nativeElement.querySelector('.selection-summary strong');
+      count.parentElement.querySelector(':scope > .clear-selection').click();
       fixture.detectChanges();
 
       expect(component.selectedRows()).toEqual([]);
@@ -1365,16 +1381,6 @@ describe('ConfigListComponent', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('[aria-label="List mode"]')).toBeNull();
       expect(fixture.nativeElement.querySelector('mat-paginator')).toBeNull();
-    });
-
-    it('keeps the paginator clear of an end inset set by the host', () => {
-      fixture.componentRef.setInput('allowPaging', true);
-      fixture.detectChanges();
-      (fixture.nativeElement.querySelectorAll('[aria-label="List mode"] button')[1] as HTMLElement).click();
-      fixture.detectChanges();
-      const paginator = fixture.nativeElement.querySelector('mat-paginator') as HTMLElement;
-      fixture.nativeElement.style.setProperty('--config-list-end-inset', '88px');
-      expect(getComputedStyle(paginator).paddingInlineEnd).toBe('88px');
     });
 
     it('switches between endless scroll and pages and remembers the choice', () => {

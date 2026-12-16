@@ -159,15 +159,15 @@ describe('EntitySeedContextComponent', () => {
     expect(sorts).toEqual([{active: 'name', direction: 'asc'}]);
   });
 
-  it('renders a related-context heading and right-aligns the create action in the controls row', () => {
+  it('renders a related-context heading and places the create action first in the controls row', () => {
     const created: ConfigObject[] = [];
     component.createSeed.subscribe(value => created.push(value));
     const title = fixture.nativeElement.querySelector('h3#entity-seeds-title') as HTMLElement;
     const seedList = fixture.nativeElement.querySelector('.seed-list') as HTMLElement;
     const headingRow = fixture.nativeElement.querySelector('.list-header-row') as HTMLElement;
     const controls = headingRow.querySelector('.list-header-controls') as HTMLElement;
-    const trailing = headingRow.querySelector('.header-trailing') as HTMLElement;
-    const button = trailing.querySelector('button.create-seed-fab') as HTMLButtonElement;
+    const leading = headingRow.querySelector('.list-header-leading') as HTMLElement;
+    const button = leading.querySelector('button.create-seed-fab') as HTMLButtonElement;
 
     expect(fixture.nativeElement.querySelector('h2#entity-seeds-title')).toBeNull();
     expect(fixture.nativeElement.querySelector('mat-chip-listbox')).toBeNull();
@@ -175,8 +175,8 @@ describe('EntitySeedContextComponent', () => {
     expect(title.textContent.trim()).toBe('Seeds');
     expect(getComputedStyle(seedList).borderTopWidth).toBe('1px');
     expect(getComputedStyle(seedList).borderTopStyle).toBe('solid');
-    expect(controls.compareDocumentPosition(trailing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(getComputedStyle(trailing).justifyContent).toBe('flex-end');
+    expect(leading.firstElementChild).toBe(button);
+    expect(button.nextElementSibling).toBe(controls);
     expect(Math.abs(controls.getBoundingClientRect().top - button.getBoundingClientRect().top))
       .toBeLessThanOrEqual(4);
     button.click();

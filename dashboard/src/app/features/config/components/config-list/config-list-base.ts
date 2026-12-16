@@ -235,18 +235,6 @@ export abstract class ConfigListBaseComponent<T extends ListItem> implements OnD
     this.selectAll.emit();
   }
 
-  onSelectionChipKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Enter' && event.key !== ' ') {
-      return;
-    }
-    event.preventDefault();
-    if (this.allSelected()) {
-      this.onDeselectAll();
-    } else {
-      this.onSelectAll();
-    }
-  }
-
   onDeselectAll(): void {
     this.selectLoadedRows = false;
     this.allSelected.set(false);

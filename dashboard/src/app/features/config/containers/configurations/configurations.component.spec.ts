@@ -654,9 +654,9 @@ describe('ConfigurationsComponent query loading', () => {
     expect(create.disabled).toBe(false);
   });
 
-  it('renders the create action as a FAB outside the filter toolbar', async () => {
+  it.each(['seed', 'entity', 'collection', 'browserconfig'])('places the %s create FAB before search', async kind => {
     can.mockReturnValue(true);
-    kindParams.next(convertToParamMap({kind: 'collection'}));
+    kindParams.next(convertToParamMap({kind}));
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -668,11 +668,12 @@ describe('ConfigurationsComponent query loading', () => {
     expect(toolbar.getAttribute('aria-label')).toBe('Configuration filters');
     expect(toolbar.querySelector('app-config-query')).not.toBeNull();
     expect(toolbar.compareDocumentPosition(activeFilters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(toolbar.querySelector('.create-fab')).toBeNull();
-    expect(fab).not.toBeNull();
+    expect(toolbar.firstElementChild).toBe(fab);
+    expect(fab.nextElementSibling).toBe(toolbar.querySelector('app-config-query'));
+    expect(toolbar.querySelector('.search-form input')).not.toBeNull();
     expect(fab.hasAttribute('mat-fab')).toBe(true);
     expect(fab.getAttribute('aria-label')).toBe('Create a new configuration');
-    expect(fixture.nativeElement.querySelector('.result-content').classList).toContain('has-create-fab');
+    expect(fixture.nativeElement.querySelector('.result-content .create-fab')).toBeNull();
     expect(fixture.nativeElement.querySelector('mat-drawer')).toBeNull();
   });
 });

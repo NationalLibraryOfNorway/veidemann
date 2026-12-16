@@ -1,18 +1,27 @@
 .container {
-  position: relative;
   height: 100%;
   min-height: 0;
 }
 
 .filter-toolbar {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
   box-sizing: border-box;
   min-width: 0;
-  padding: 16px;
+  padding: 16px 16px 8px;
 }
 
 .filter-controls {
-  display: block;
+  flex: 1 1 15rem;
   min-width: 0;
+}
+
+@media (max-width: 359px) {
+  .filter-toolbar {
+    padding-inline: 8px;
+  }
 }
 
 .result-content {
@@ -21,18 +30,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-}
-
-.create-fab {
-  z-index: 2;
-  position: absolute;
-  right: calc(16px + env(safe-area-inset-right));
-  bottom: calc(16px + env(safe-area-inset-bottom));
-}
-
-// Keeps the bottom end of the list (e.g. the paginator) clear of the create FAB.
-.result-content.has-create-fab {
-  --config-list-end-inset: calc(72px + 16px + env(safe-area-inset-right));
 }
 
 .result-content > * {

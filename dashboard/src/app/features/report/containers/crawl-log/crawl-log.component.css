@@ -1,7 +1,7 @@
 .crawl-log-facets {
   box-sizing: border-box;
   min-width: 0;
-  padding: 16px;
+  padding: 16px 16px 8px;
 }
 
 .facet-filter {
@@ -23,5 +23,5 @@
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 24px;
-  margin-top: 12px;
+  margin-top: 8px;
 }

@@ -9,6 +9,7 @@
       <div class="list-header-row" role="listitem"
         [class.has-summary]="isSelectionMode() || total !== null">
         <span class="list-header-leading">
+          <ng-content select="[listHeaderAction]"></ng-content>
           @if (multiSelect) {
             <span class="selection-leading">
               <mat-checkbox class="master-selection-control selection-control"
@@ -31,7 +32,7 @@
               [matSortActive]="sortActive" [matSortDirection]="sortDirection"
               (matSortChange)="onSortChange($event)">
               @if (showOrderControl) {
-                <span mat-sort-header="name" class="name-sort-header"
+                <span mat-sort-header="name" class="name-sort-header" [attr.inert]="isSelectionMode() ? '' : null"
                   [disabled]="isSelectionMode()" [sortActionDescription]="sortByNameActionDescription"
                   data-testid="configuration-name-sort">
                   <span i18n="@@configurationListNameColumnLabel">Name</span>
@@ -119,48 +120,40 @@
         </span>
         @if (isSelectionMode()) {
           <span class="header-summary selection-summary" role="status" aria-live="polite">
-            @if (!allSelected()) {
-              @if (isAllLoadedSelected() && selectedRows().length === loadedLength()) {
+            <span class="selection-message">
+              @if (allSelected()) {
+                <ng-container i18n="@@configurationListAllDatabaseSelectedMessage">
+                  All <strong>{{ total | number }}</strong> {{ configTypePluralLabel() }} in the database are selected.
+                </ng-container>
+              } @else if (isAllLoadedSelected() && selectedRows().length === loadedLength()) {
                 @if (total !== null) {
-                  <span i18n="@@configurationListAllLoadedSelectedMessage">
+                  <ng-container i18n="@@configurationListAllLoadedSelectedMessage">
                     All <strong>{{ selectedRows().length | number }}</strong> {{ configTypePluralLabel() }} of {{ total | number }} selected.
-                  </span>
+                  </ng-container>
                 } @else {
-                  <span i18n="@@configurationListAllLoadedSelectedWithoutTotalMessage">
+                  <ng-container i18n="@@configurationListAllLoadedSelectedWithoutTotalMessage">
                     All <strong>{{ selectedRows().length | number }}</strong> {{ configTypePluralLabel() }} selected.
-                  </span>
+                  </ng-container>
                 }
               } @else {
                 @if (total !== null) {
-                  <span i18n="@@configurationListLoadedSelectedMessage">
+                  <ng-container i18n="@@configurationListLoadedSelectedMessage">
                     <strong>{{ selectedRows().length | number }}</strong> {{ configTypePluralLabel() }} of {{ total | number }} selected.
-                  </span>
+                  </ng-container>
                 } @else {
-                  <span i18n="@@configurationListLoadedSelectedWithoutTotalMessage">
+                  <ng-container i18n="@@configurationListLoadedSelectedWithoutTotalMessage">
                     <strong>{{ selectedRows().length | number }}</strong> {{ configTypePluralLabel() }} selected.
-                  </span>
+                  </ng-container>
                 }
               }
-              @if (isAllLoadedSelected() && total !== null && total > dataSource.length) {
-                <mat-chip-set aria-label="Database selection"
-                  i18n-aria-label="@@configurationListDatabaseSelectionAriaLabel">
-                  <mat-chip class="database-selection-chip" role="button" tabindex="0"
-                    (click)="onSelectAll()" (keydown)="onSelectionChipKeydown($event)"
-                    i18n="@@configurationListSelectAllInDatabaseChip">
-                    Select all {{ total | number }} {{ configTypePluralLabel() }} in the database.
-                  </mat-chip>
-                </mat-chip-set>
-              }
-            } @else {
-              <span i18n="@@configurationListAllDatabaseSelectedMessage">
-                All <strong>{{ total | number }}</strong> {{ configTypePluralLabel() }} in the database are selected.
-              </span>
-              <mat-chip-set aria-label="Database selection"
-                i18n-aria-label="@@configurationListDatabaseSelectionAriaLabel">
-                <mat-chip class="database-selection-chip" role="button" tabindex="0"
-                  (click)="onDeselectAll()" (keydown)="onSelectionChipKeydown($event)"
-                  i18n="@@configurationListRemoveSelectionChip">Remove the selection</mat-chip>
-              </mat-chip-set>
+              <button mat-button type="button" class="clear-selection" (click)="onDeselectAll()"
+                i18n="@@configurationListClearSelection">Clear selection</button>
+            </span>
+            @if (!allSelected() && isAllLoadedSelected() && total !== null && total > dataSource.length) {
+              <button mat-button type="button" class="select-all-in-database" (click)="onSelectAll()"
+                i18n="@@configurationListSelectAllInDatabaseChip">
+                Select all {{ total | number }} {{ configTypePluralLabel() }} in the database.
+              </button>
             }
           </span>
         }
@@ -171,12 +164,8 @@
           </span>
         }
         <span class="header-trailing">
-          @if (isSelectionMode() && !allSelected()) {
-            <button mat-button type="button" class="clear-selection" (click)="onDeselectAll()"
-              i18n="@@configurationListClearSelection">Clear selection</button>
-          }
           @if (showDecorationToggle) {
-            <span class="decoration-toggle" role="group"
+            <span class="decoration-toggle" role="group" [attr.inert]="isSelectionMode() ? '' : null"
               aria-label="Show on rows" i18n-aria-label="@@configurationListDecorationAriaLabel"
               data-testid="configuration-row-decoration">
               <button mat-icon-button type="button" class="stateful-filter-button"
@@ -197,7 +186,6 @@
               </button>
             </span>
           }
-          <ng-content select="[listHeaderAction]"></ng-content>
         </span>
       </div>
     </mat-list>

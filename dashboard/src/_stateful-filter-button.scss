@@ -13,7 +13,7 @@
     font-variation-settings: 'FILL' 0;
   }
 
-  .stateful-filter-button[aria-pressed='true'] {
+  .stateful-filter-button[aria-pressed='true']:not(:disabled) {
     color: var(--mat-sys-primary);
   }
 
