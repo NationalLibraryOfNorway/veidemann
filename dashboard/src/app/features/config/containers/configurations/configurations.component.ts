@@ -529,7 +529,10 @@ export class ConfigurationsComponent implements OnDestroy {
 
   onEditSelected() {
     const configObject = ConfigObject.mergeConfigs(this.selectedConfigs);
-    const data: ConfigDialogData = {configObject, options: this.options, allSelected: this.isAllSelected};
+    const query = this.query();
+    const allSelected = this.isAllSelected;
+    const ids = this.selectedConfigs.map(config => config.id);
+    const data: ConfigDialogData = {configObject, options: this.options, allSelected};
     const dialogRef = this.dialog.open(MultiUpdateDialogComponent, {
       data,
       width: '720px',
@@ -541,13 +544,14 @@ export class ConfigurationsComponent implements OnDestroy {
     dialogRef.afterClosed().pipe(
       filter(_ => !!_)
     ).subscribe(({updateTemplate, pathList}: { updateTemplate: ConfigObject, pathList: string[] }) => {
-      this.onUpdateMulti({updateTemplate, pathList});
+      this.onUpdateMulti({updateTemplate, pathList}, allSelected ? query : ids);
     });
   }
 
-  onUpdateMulti({updateTemplate, pathList}: { updateTemplate: ConfigObject, pathList: string[] }) {
-    if (this.isAllSelected) {
-      this.configService.startUpdateWithTemplate(updateTemplate, pathList)
+  onUpdateMulti({updateTemplate, pathList}: { updateTemplate: ConfigObject, pathList: string[] },
+                target: ConfigQuery | string[]) {
+    if (!Array.isArray(target)) {
+      this.configService.startUpdateWithTemplate(updateTemplate, pathList, target)
         .pipe(takeUntil(this.ngUnsubscribe))
         .subscribe(taskId => {
           this.snackBarService.openSnackBar(
@@ -557,7 +561,7 @@ export class ConfigurationsComponent implements OnDestroy {
     }
 
     this.configService.updateWithTemplate(
-      updateTemplate, pathList, this.selectedConfigs.map(config => config.id))
+      updateTemplate, pathList, target)
       .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe(updatedConfigs => {
         this.dataSource.reload();

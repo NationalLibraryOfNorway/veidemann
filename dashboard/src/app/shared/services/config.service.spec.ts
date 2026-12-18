@@ -7,7 +7,7 @@ import {ConfigQuery} from '../func';
 import {BrowserScriptType, ConfigObject, ConfigRef, Kind, Label, Role, robotsPolicies, RobotsPolicy} from '../models';
 import {ConfigService} from './config.service';
 
-describe('ConfigService BrowserScript filtering', () => {
+describe('ConfigService filtering and updates', () => {
   const list = vi.fn((request: ListRequest) => {
     void request;
     return EMPTY;
@@ -33,6 +33,40 @@ describe('ConfigService BrowserScript filtering', () => {
       ],
     });
     service = TestBed.inject(ConfigService);
+  });
+
+  it('uses the confirmed entity filter even after a different list loads', () => {
+    const query = {...browserScriptQuery(null), kind: Kind.SEED, entityId: 'entity-1'};
+    service.search(query, {offset: 0, pageSize: 10}).subscribe();
+    service.count(query).subscribe();
+    service.search({...query, entityId: 'different'}, {offset: 0, pageSize: 10}).subscribe();
+    service.startUpdateWithTemplate(new ConfigObject({kind: Kind.SEED}), ['seed.disabled'], query).subscribe();
+    expect(startUpdate.mock.calls[0][0].listRequest).toEqual(count.mock.calls[0][0]);
+  });
+
+  it.each([null, 'entity-1'])('preserves the seed entity filter %s for listing, counting and bulk updates', entityId => {
+    const query = {...browserScriptQuery(null), kind: Kind.SEED, entityId};
+    service.search(query, {offset: 0, pageSize: 10}).subscribe();
+    service.count(query).subscribe();
+    service.startUpdateWithTemplate(new ConfigObject({kind: Kind.SEED}), ['seed.disabled'], query).subscribe();
+    for (const req of [list.mock.calls[0][0], count.mock.calls[0][0], startUpdate.mock.calls[0][0].listRequest]) {
+      if (entityId === null) {
+        expect(req.queryMask).toBeUndefined();
+        expect(req.queryTemplate).toBeUndefined();
+      } else {
+        expect(req.queryMask.paths).toEqual(['seed.entityRef']);
+        expect(req.queryTemplate.spec).toMatchObject({
+          case: 'seed', value: {entityRef: {kind: Kind.CRAWLENTITY, id: entityId}},
+        });
+      }
+    }
+  });
+
+  it('skips updates when the explicit selection is empty', () => {
+    const result = vi.fn();
+    service.updateWithTemplate(new ConfigObject({kind: Kind.SEED}), ['seed.disabled'], []).subscribe(result);
+    expect(result).toHaveBeenCalledWith(0);
+    expect(startUpdate).not.toHaveBeenCalled();
   });
 
   it('uses the BrowserScript type field mask for searches and counts', () => {
@@ -130,7 +164,7 @@ describe('ConfigService BrowserScript filtering', () => {
     const updateTemplate = new ConfigObject({kind: Kind.SEED});
     updateTemplate.meta.labelList = [new Label({key: 'status', value: '📦'})];
 
-    service.startUpdateWithTemplate(updateTemplate, ['meta.label-']).subscribe();
+    service.startUpdateWithTemplate(updateTemplate, ['meta.label-'], query).subscribe();
 
     expect(startUpdate).toHaveBeenCalledOnce();
     const request = startUpdate.mock.calls[0][0];

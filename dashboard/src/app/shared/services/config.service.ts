@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import {from, Observable} from 'rxjs';
+import {from, Observable, of} from 'rxjs';
 import {count, mergeMap} from 'rxjs/operators';
 import {create} from '@bufbuild/protobuf';
 
@@ -38,18 +38,12 @@ export class ConfigService
   private configApiService = inject(ConfigApiService);
 
 
-  // The listRequest last used to fetch data
-  private effectiveListRequest: ListRequest;
-
   get(configRef: ConfigRef, options: {suppressNotFound?: boolean} = {}): Observable<ConfigObject> {
     return this.load(this.configApiService.get(configRef, options));
   }
 
   search(query: ConfigQuery, range: ListRange): Observable<ConfigObject> {
-    const listRequest = this.getListRequest(query, range);
-    this.effectiveListRequest = listRequest;
-
-    return this.configApiService.list(listRequest);
+    return this.configApiService.list(this.getListRequest(query, range));
   }
 
   count(query: ConfigQuery): Observable<number> {
@@ -72,37 +66,23 @@ export class ConfigService
   }
 
   updateWithTemplate(updateTemplate: ConfigObject, paths: string[], ids: string[]): Observable<number> {
-    const updateRequest = this.createUpdateRequest(updateTemplate, paths, ids);
-    return this.load(this.configApiService.update(updateRequest));
+    if (!ids.length) return of(0);
+    const listRequest = create(ListRequestSchema, {kind: updateTemplate.kind.valueOf(), id: ids});
+    return this.load(this.configApiService.update(this.createUpdateRequest(updateTemplate, paths, listRequest)));
   }
 
-  startUpdateWithTemplate(updateTemplate: ConfigObject, paths: string[]): Observable<string> {
-    const updateRequest = this.createUpdateRequest(updateTemplate, paths, []);
-    return this.load(this.configApiService.startUpdate(updateRequest));
+  startUpdateWithTemplate(updateTemplate: ConfigObject, paths: string[], query: ConfigQuery): Observable<string> {
+    // Use the confirmed filters, even if another list has loaded since the dialog opened.
+    const listRequest = this.getListRequest(query, {offset: 0, pageSize: 0});
+    return this.load(this.configApiService.startUpdate(this.createUpdateRequest(updateTemplate, paths, listRequest)));
   }
 
-  private createUpdateRequest(updateTemplate: ConfigObject, paths: string[], ids: string[]): UpdateRequest {
-    let listRequest: ListRequest;
-    if (ids.length > 0) {
-      listRequest = create(ListRequestSchema, {
-        kind: updateTemplate.kind.valueOf(),
-        id: ids
-      });
-    } else {
-      // use previous stored list request as basis
-      // but set page size and offset to defaults because we want to update ALL requested objects
-      listRequest = this.effectiveListRequest;
-      listRequest.pageSize = 0;
-      listRequest.offset = 0;
-    }
-
-    const updateRequest = create(UpdateRequestSchema, {
+  private createUpdateRequest(updateTemplate: ConfigObject, paths: string[], listRequest: ListRequest): UpdateRequest {
+    return create(UpdateRequestSchema, {
       listRequest,
       updateTemplate: ConfigObject.toProto(updateTemplate),
       updateMask: create(FieldMaskSchema, {paths})
     });
-
-    return updateRequest;
   }
 
   delete(configObject: ConfigObject): Observable<boolean> {

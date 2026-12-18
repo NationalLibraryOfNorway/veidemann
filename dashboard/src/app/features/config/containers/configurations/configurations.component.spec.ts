@@ -42,7 +42,7 @@ describe('ConfigurationsComponent query loading', () => {
   const openSnackBar = vi.fn();
   const navigate = vi.fn<Router['navigate']>().mockResolvedValue(true);
   const dialog = {
-    open: vi.fn(() => ({afterClosed: () => of(true)})),
+    open: vi.fn(() => ({afterClosed: (): Observable<unknown> => of(true)})),
     closeAll: vi.fn(),
   };
 
@@ -265,21 +265,27 @@ describe('ConfigurationsComponent query loading', () => {
     search.mockClear();
     count.mockClear();
 
-    component.onUpdateMulti({updateTemplate, pathList: ['meta.label-']});
+    component.onUpdateMulti({updateTemplate, pathList: ['meta.label-']}, component.query());
 
-    expect(startUpdateWithTemplate).toHaveBeenCalledWith(updateTemplate, ['meta.label-']);
+    expect(startUpdateWithTemplate).toHaveBeenCalledWith(updateTemplate, ['meta.label-'], component.query());
     expect(updateWithTemplate).not.toHaveBeenCalled();
     expect(search).not.toHaveBeenCalled();
     expect(count).not.toHaveBeenCalled();
     expect(openSnackBar).toHaveBeenCalledWith(expect.stringContaining('task-123'));
   });
 
-  it('keeps explicitly selected multi-updates synchronous', () => {
+  it('updates the original selection even if the selection changes before confirmation', () => {
     const updateTemplate = new ConfigObject({kind: Kind.SEED});
     component.isAllSelected = false;
     component['selectedConfigs'] = [new ConfigObject({id: 'seed-1', kind: Kind.SEED})];
 
-    component.onUpdateMulti({updateTemplate, pathList: ['seed.disabled']});
+    const closed = new Subject<{updateTemplate: ConfigObject, pathList: string[]}>();
+    dialog.open.mockReturnValueOnce({afterClosed: () => closed});
+    component.onEditSelected();
+    component['selectedConfigs'] = [new ConfigObject({id: 'seed-2', kind: Kind.SEED})];
+    component.isAllSelected = true;
+    closed.next({updateTemplate, pathList: ['seed.disabled']});
+    closed.complete();
 
     expect(updateWithTemplate).toHaveBeenCalledWith(updateTemplate, ['seed.disabled'], ['seed-1']);
     expect(startUpdateWithTemplate).not.toHaveBeenCalled();
