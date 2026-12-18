@@ -28,10 +28,11 @@ describe('EntityViewComponent', () => {
 
   it('renders entity context as an outlined card with labels and a details link', () => {
     const card = fixture.nativeElement.querySelector('mat-card') as HTMLElement;
-    const link = fixture.nativeElement.querySelector('a') as HTMLAnchorElement;
+    const link = card.querySelector('mat-card-title a') as HTMLAnchorElement;
 
     expect(card.classList).toContain('mat-mdc-card-outlined');
-    expect(card.textContent).toContain('Example entity');
+    expect(link.textContent.trim()).toBe('Example entity');
+    expect(card.querySelector('mat-card-actions')).toBeNull();
     expect(card.querySelector('mat-chip')?.textContent).toContain('owner:archive');
     expect(link.getAttribute('href')).toBe('/config/entity/entity-1');
     expect(fixture.nativeElement.querySelector('mat-nav-list')).toBeNull();

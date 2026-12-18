@@ -1,7 +1,6 @@
 import {ChangeDetectionStrategy, Component, Input} from '@angular/core';
 import {DatePipe} from '@angular/common';
 import {ConfigObject, Label} from '../../../../../shared/models';
-import {MatButtonModule} from '@angular/material/button';
 import {MatCardModule} from '@angular/material/card';
 import {MatChipsModule} from '@angular/material/chips';
 import {MatIcon} from '@angular/material/icon';
@@ -15,7 +14,6 @@ import {LabelDisplayComponent} from '../../../../../shared/components';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
-    MatButtonModule,
     MatCardModule,
     MatChipsModule,
     MatIcon,

@@ -5,11 +5,24 @@
 
 .entity-card {
   min-width: 0;
+  container-type: inline-size;
+  max-height: max(15rem, 46dvh);
+  overflow: auto;
 }
 
 // Centers the title against the avatar; Material aligns the header content to the top.
 .entity-card mat-card-header {
   align-items: center;
+}
+
+mat-card-title a {
+  color: var(--mat-sys-primary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+
+  &:hover, &:focus-visible {
+    text-decoration: underline;
+  }
 }
 
 .entity-description {
@@ -20,11 +33,25 @@
 }
 
 .entity-facts {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 18rem);
+  grid-template-areas:
+    "created created-by"
+    "modified modified-by";
+  gap: 12px 24px;
   margin: 12px 0 0;
-  padding: 0;
-  flex-wrap: wrap;
-  gap: 14px 24px;
+
+  .created { grid-area: created; }
+  .created-by { grid-area: created-by; }
+  .modified { grid-area: modified; }
+  .modified-by { grid-area: modified-by; }
+}
+
+@container (max-width: 19rem) {
+  .entity-facts {
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 .entity-facts dt {

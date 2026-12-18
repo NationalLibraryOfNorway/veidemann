@@ -3,7 +3,9 @@
     <div mat-card-avatar class="config-kind-avatar">
       <mat-icon aria-hidden="true">business</mat-icon>
     </div>
-    <mat-card-title>{{name}}</mat-card-title>
+    <mat-card-title>
+      <a [routerLink]="['/config', 'entity', id]">{{name}}</a>
+    </mat-card-title>
   </mat-card-header>
   @if (hasFacts) {
     <mat-card-content>
@@ -20,25 +22,19 @@
       @if (created || createdBy || lastModified || lastModifiedBy) {
         <dl class="entity-facts">
           @if (created) {
-            <div><dt i18n="@@entityViewCreatedLabel">Created</dt><dd>{{created | date:'medium':'UTC'}}</dd></div>
+            <div class="created"><dt i18n="@@entityViewCreatedLabel">Created</dt><dd>{{created | date:'medium':'UTC'}}</dd></div>
           }
           @if (createdBy) {
-            <div><dt i18n="@@entityViewCreatedByLabel">Created by</dt><dd>{{createdBy}}</dd></div>
+            <div class="created-by"><dt i18n="@@entityViewCreatedByLabel">Created by</dt><dd>{{createdBy}}</dd></div>
           }
           @if (lastModified) {
-            <div><dt i18n="@@entityViewLastModifiedLabel">Last modified</dt><dd>{{lastModified | date:'medium':'UTC'}}</dd></div>
+            <div class="modified"><dt i18n="@@entityViewLastModifiedLabel">Last modified</dt><dd>{{lastModified | date:'medium':'UTC'}}</dd></div>
           }
           @if (lastModifiedBy) {
-            <div><dt i18n="@@entityViewLastModifiedByLabel">Last modified by</dt><dd>{{lastModifiedBy}}</dd></div>
+            <div class="modified-by"><dt i18n="@@entityViewLastModifiedByLabel">Last modified by</dt><dd>{{lastModifiedBy}}</dd></div>
           }
         </dl>
       }
     </mat-card-content>
   }
-  <mat-card-actions align="end">
-    <a matButton [routerLink]="['/config', 'entity', id]">
-      <mat-icon>arrow_forward</mat-icon>
-      <span i18n="@@entityViewOpenEntityButton">View entity</span>
-    </a>
-  </mat-card-actions>
 </mat-card>
