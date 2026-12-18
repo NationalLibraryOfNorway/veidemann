@@ -11,14 +11,14 @@
   gap: 8px;
 }
 
+.query-fields > mat-checkbox {
+  align-self: center;
+}
+
 .query-fields > .mat-mdc-form-field {
   flex: 1 1 180px;
   min-width: 160px;
   max-width: 280px;
-}
-
-.query-fields > .mat-mdc-form-field[hidden] {
-  display: none;
 }
 
 .query-fields > .search-form.mat-mdc-form-field {

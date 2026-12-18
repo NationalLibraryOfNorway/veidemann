@@ -190,9 +190,12 @@ export class ConfigService
       case Kind.SEED:
         queryTemplate.seed = new Seed();
 
-        if (query.entityId) {
+        if (query.entityId != null) {
+          // Masking an absent reference selects unassigned seeds.
           fieldMask.paths.push('seed.entityRef');
-          queryTemplate.seed.entityRef = new ConfigRef({id: query.entityId, kind: Kind.CRAWLENTITY});
+          if (query.entityId !== '') {
+            queryTemplate.seed.entityRef = new ConfigRef({id: query.entityId, kind: Kind.CRAWLENTITY});
+          }
         }
         if (query.crawlJobIdList.length) {
           fieldMask.paths.push('seed.jobRef');

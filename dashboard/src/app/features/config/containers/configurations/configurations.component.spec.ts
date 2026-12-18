@@ -26,6 +26,7 @@ describe('ConfigurationsComponent query loading', () => {
     void range;
     return EMPTY;
   });
+  const get = vi.fn((): Observable<ConfigObject | null> => of(null));
   const count = vi.fn((query: ConfigQuery) => {
     void query;
     return of(0);
@@ -51,6 +52,7 @@ describe('ConfigurationsComponent query loading', () => {
     kindParams = new BehaviorSubject(convertToParamMap({kind: 'seed'}));
     search.mockClear();
     count.mockClear();
+    get.mockClear();
     update.mockClear();
     updateWithTemplate.mockClear();
     startUpdateWithTemplate.mockClear();
@@ -78,7 +80,7 @@ describe('ConfigurationsComponent query loading', () => {
           useValue: {
             search,
             count,
-            get: () => of(null),
+            get,
             update,
             updateWithTemplate,
             startUpdateWithTemplate,
@@ -112,6 +114,46 @@ describe('ConfigurationsComponent query loading', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
     await fixture.whenStable();
+  });
+
+  it('switches from an entity to unassigned seeds and clears the filter from its chip', async () => {
+    queryParams.next(convertToParamMap({entity_id: 'entity-1', q: 'example'}));
+    await fixture.whenStable();
+    const checkbox = fixture.nativeElement.querySelector('app-config-query mat-checkbox input');
+    expect(checkbox.checked).toBe(false);
+    checkbox.click();
+    expect(navigate.mock.calls.at(-1)[1].queryParams).toMatchObject({entity_id: '', q: 'example'});
+    queryParams.next(convertToParamMap({entity_id: '', q: 'example'}));
+    await fixture.whenStable();
+    expect(component.entityId()).toBe('');
+    expect(checkbox.checked).toBe(true);
+    expect(search.mock.calls.at(-1)[0]).toMatchObject({entityId: '', term: 'example'});
+    expect(count.mock.calls.at(-1)[0].entityId).toBe('');
+    const chips = fixture.nativeElement.querySelector('app-active-filter-chips');
+    expect(chips.textContent).toContain('No entity');
+    chips.querySelector('button').click();
+    expect(navigate.mock.calls.at(-1)[1].queryParams).toMatchObject({entity_id: null, q: 'example'});
+    queryParams.next(convertToParamMap({q: 'example'}));
+    await fixture.whenStable();
+    expect(checkbox.checked).toBe(false);
+    expect(chips.textContent).not.toContain('No entity');
+    expect(component.entityId()).toBeNull();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a seed without resolving or assigning an empty entity ID', async () => {
+    queryParams.next(convertToParamMap({entity_id: ''}));
+    await fixture.whenStable();
+    expect(get).not.toHaveBeenCalled();
+    expect(component.showCreateButton()).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-entity-view')).toBeNull();
+    const ref = {componentInstance: {move: EMPTY}, afterClosed: () => EMPTY};
+    dialog.open.mockReturnValueOnce(ref);
+    component.onCreateConfigWithDialog();
+    const calls = dialog.open.mock.calls as unknown as [unknown, {data: {configObject: ConfigObject}}][];
+    const seed = ConfigObject.toProto(calls[0][1].data.configObject).spec;
+    expect(seed.case).toBe('seed');
+    if (seed.case === 'seed') expect(seed.value.entityRef).toBeUndefined();
   });
 
   it('performs one initial search and one atomic search for a parameter-map change', async () => {

@@ -20,7 +20,8 @@ export interface State {
 
 export interface ConfigQuery extends Sort {
   kind: Kind;
-  entityId: string;
+  /** null includes all seeds, '' selects unassigned seeds, otherwise select seeds directly assigned to that entity. */
+  entityId: string | null;
   scheduleId: string;
   crawlConfigId: string;
   collectionId: string;

@@ -63,7 +63,9 @@ export class ActiveFilterChipsComponent implements OnChanges {
         icon: configKindIcon(Kind.CRAWLJOB),
       });
     }
-    if (this.query?.entityId) {
+    if (this.query?.kind === Kind.SEED && this.query.entityId === '') {
+      chips.push({key: 'entityId', value: '', label: $localize`No entity`, icon: configKindIcon(Kind.CRAWLENTITY)});
+    } else if (this.query?.entityId) {
       const entityName = this.entity?.meta?.name;
       chips.push({
         key: 'entityId',
@@ -95,7 +97,7 @@ export class ActiveFilterChipsComponent implements OnChanges {
     if (chip.key === 'scriptIdList') {
       return $localize`:@@activeConfigRemoveBrowserScriptFilterLabel:Remove BrowserScript ${chip.label} filter`;
     }
-    if (chip.key === 'entityId') {
+    if (chip.key === 'entityId' && chip.value) {
       return $localize`:@@activeConfigRemoveEntityFilterLabel:Remove entity ${chip.value}:ENTITY_ID: filter`;
     }
     return $localize`:@@activeConfigRemoveFilterLabel:Remove ${chip.label} filter`;

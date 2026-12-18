@@ -3,6 +3,7 @@ import {ReactiveFormsModule} from '@angular/forms';
 
 import {MatAutocompleteModule, MatAutocompleteSelectedEvent, MatAutocompleteTrigger} from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
+import {MatCheckbox} from '@angular/material/checkbox';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -27,6 +28,7 @@ import {LabelService} from '../../services/label.service';
   imports: [
     MatAutocompleteModule,
     MatButtonModule,
+    MatCheckbox,
     MatChipsModule,
     MatFormFieldModule,
     MatIcon,
@@ -211,7 +213,7 @@ export class ConfigQueryComponent extends QueryComponent<ConfigQuery> implements
 
   protected override createForm(): void {
     this.form = this.fb.group({
-      entityId: '',
+      entityId: null,
       scheduleId: '',
       crawlConfigId: '',
       collectionId: '',

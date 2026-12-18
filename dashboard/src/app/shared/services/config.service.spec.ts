@@ -69,6 +69,22 @@ describe('ConfigService filtering and updates', () => {
     expect(startUpdate).not.toHaveBeenCalled();
   });
 
+  it('keeps the unassigned seed mask for listing, counting and updating all matches', () => {
+    const query = {...browserScriptQuery(null), kind: Kind.SEED, entityId: '', disabled: false,
+      crawlJobIdList: ['job']};
+    service.search(query, {offset: 20, pageSize: 10}).subscribe();
+    service.count(query).subscribe();
+    service.startUpdateWithTemplate(new ConfigObject({kind: Kind.SEED}), ['seed.disabled'], query).subscribe();
+    const update = startUpdate.mock.calls[0][0].listRequest;
+    expect(update.offset).toBe(0);
+    expect(update.pageSize).toBe(0);
+    for (const req of [list.mock.calls[0][0], count.mock.calls[0][0], update]) {
+      expect(req.queryMask.paths).toEqual(['seed.entityRef', 'seed.jobRef', 'seed.disabled']);
+      expect(req.queryTemplate.spec).toMatchObject({case: 'seed', value: {jobRef: [{id: 'job'}]}});
+      if (req.queryTemplate.spec.case === 'seed') expect(req.queryTemplate.spec.value.entityRef).toBeUndefined();
+    }
+  });
+
   it('uses the BrowserScript type field mask for searches and counts', () => {
     const query = browserScriptQuery(BrowserScriptType.ON_LOAD);
 

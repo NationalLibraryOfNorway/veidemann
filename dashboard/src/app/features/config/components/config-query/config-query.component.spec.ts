@@ -34,7 +34,7 @@ describe('ConfigQueryComponent', () => {
 
   const query: ConfigQuery = {
     kind: Kind.SEED,
-    entityId: '',
+    entityId: null,
     scheduleId: '',
     crawlConfigId: '',
     collectionId: '',
@@ -98,6 +98,20 @@ describe('ConfigQueryComponent', () => {
     expect(emitted.at(-1)?.term).toBe('example label:owner:archive');
   });
 
+  it('toggles the entity ID between unassigned and unrestricted without losing other filters', () => {
+    const emitted: Partial<ConfigQuery>[] = [];
+    fixture.componentInstance.queryChange.subscribe(value => emitted.push(value));
+    const filters = {term: 'example label:owner:archive', disabled: false, crawlJobIdList: ['job']};
+    fixture.componentRef.setInput('query', {...query, ...filters});
+    fixture.detectChanges();
+    const checkbox = fixture.nativeElement.querySelector('mat-checkbox input');
+    expect(checkbox.checked).toBe(false);
+    checkbox.click();
+    expect(emitted.at(-1)).toMatchObject({...filters, entityId: ''});
+    checkbox.click();
+    expect(emitted.at(-1)).toMatchObject({...filters, entityId: null});
+  });
+
   it('filters role mappings with single-select role chips', async () => {
     const emitted: Partial<ConfigQuery>[] = [];
     fixture.componentInstance.queryChange.subscribe(value => emitted.push(value));
@@ -126,10 +140,7 @@ describe('ConfigQueryComponent', () => {
     expect(fixture.nativeElement.querySelector('.status-filter')).toBeNull();
     expect(fixture.nativeElement.querySelector('.seed-chip-filters')).toBeNull();
     expect(fixture.nativeElement.querySelector('.crawl-job-filters')).toBeNull();
-    const entityField = fixture.nativeElement.querySelector('[formcontrolname="entityId"]')
-      .closest('mat-form-field') as HTMLElement;
-    expect(entityField.hidden).toBe(true);
-    expect(getComputedStyle(entityField).display).toBe('none');
+    expect(form.querySelector('mat-checkbox').textContent).toContain('No entity');
   });
 
   it('disables search and every kind-specific filter without changing the query', async () => {
@@ -143,6 +154,7 @@ describe('ConfigQueryComponent', () => {
     const search = fixture.nativeElement.querySelector('.search-form input') as HTMLInputElement;
     const clear = fixture.nativeElement.querySelector('[data-testid="clear-search"]') as HTMLButtonElement;
     expect(search.disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('mat-checkbox input').disabled).toBe(true);
     expect(search.value).toBe('existing search');
     expect(clear.disabled).toBe(true);
     expect(Object.values(fixture.componentInstance.form.controls).every(control => control.disabled)).toBe(true);

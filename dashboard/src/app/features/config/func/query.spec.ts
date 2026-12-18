@@ -1,4 +1,5 @@
-import {convertToParamMap} from '@angular/router';
+import {TestBed} from '@angular/core/testing';
+import {convertToParamMap, provideRouter, Router} from '@angular/router';
 import {BrowserScriptType, Kind, Role, robotsPolicies, RobotsPolicy} from '../../../shared/models';
 import {
   configQueryFromParamMap,
@@ -30,6 +31,25 @@ describe('configuration query route parsing', () => {
     }));
     expect('pageSize' in query).toBe(false);
     expect('pageIndex' in query).toBe(false);
+  });
+
+  it('round-trips all three entity filters through Angular routing and compares them separately', () => {
+    TestBed.configureTestingModule({providers: [provideRouter([])]});
+    const router = TestBed.inject(Router);
+    const queries = [null, '', 'entity-1'].map(entityId => {
+      const tree = router.createUrlTree(['/config/seed'], {queryParams: {entity_id: entityId}});
+      const url = router.serializeUrl(tree);
+      expect(url).toBe(entityId === null ? '/config/seed' : `/config/seed?entity_id=${entityId}`);
+      const query = configQueryFromParamMap(Kind.SEED, router.parseUrl(url).queryParamMap);
+      expect(query.entityId).toBe(entityId);
+      return query;
+    });
+    for (const previous of queries) {
+      for (const current of queries) {
+        expect(equalConfigQuery(previous, current)).toBe(previous === current);
+        expect(equalConfigCountQuery(previous, current)).toBe(previous === current);
+      }
+    }
   });
 
   it('ignores legacy paging parameters and invalid sorting', () => {

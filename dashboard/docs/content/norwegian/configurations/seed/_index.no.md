@@ -107,3 +107,8 @@ og på den måten gi høsteren en [crawlconfig](../crawlconfig).
 Lagre eller forkast endringer før du bruker flytteknappen. Du kan velge en ny
 entitet eller koble seeden fra den nåværende entiteten.
 Etikettene og høstejobbene beholdes.
+
+Velg **No entity** i seedlisten for å finne seeds uten entitet. Dette erstatter
+et eventuelt filter for en bestemt entitet. Du kan kombinere filteret med
+høstejobb, URL, etikett eller aktiv status. Fjern **No entity** for å nullstille
+entitetsfilteret.

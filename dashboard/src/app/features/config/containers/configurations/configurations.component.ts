@@ -135,7 +135,7 @@ export class ConfigurationsComponent implements OnDestroy {
 
   private recount: Subject<void>;
 
-  readonly entityId: Signal<string>;
+  readonly entityId: Signal<string | null>;
   readonly entity: Signal<ConfigObject>;
   readonly showCreateButton: Signal<boolean>;
 
@@ -345,7 +345,7 @@ export class ConfigurationsComponent implements OnDestroy {
     const queryParams = {
       p: null,
       s: null,
-      entity_id: value.entityId || null,
+      entity_id: value.entityId ?? null,
       schedule_id: value.scheduleId || null,
       crawl_config_id: value.crawlConfigId || null,
       collection_id: value.collectionId || null,
@@ -633,7 +633,7 @@ export class ConfigurationsComponent implements OnDestroy {
     return query.disabled !== null
       || query.browserScriptType !== null
       || query.robotsPolicy !== null
-      || !!query.entityId
+      || query.entityId != null
       || !!query.scheduleId
       || !!query.crawlConfigId
       || !!query.collectionId

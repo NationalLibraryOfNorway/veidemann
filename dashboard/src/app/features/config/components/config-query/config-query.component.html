@@ -85,12 +85,9 @@
             }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" hidden>
-          <mat-label i18n="@@configQueryEntityIdInputLabel">
-          Entity Id
-        </mat-label>
-          <input matInput formControlName="entityId">
-        </mat-form-field>
+        @let entityId = form.controls['entityId'];
+        <mat-checkbox [checked]="entityId.value === ''" [disabled]="entityId.disabled"
+          (change)="entityId.setValue($event.checked ? '' : null)" i18n>No entity</mat-checkbox>
       }
       @case (Kind.CRAWLCONFIG) {
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
