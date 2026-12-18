@@ -139,3 +139,17 @@ The discovery table and indexes use the repair-safe exception above. Both
 on `config_seeds` are additive. Existing documents need no rewrite. Run the
 new initializer before starting discovery collection or browsing. Older
 readers ignore the new table. Preserve it during rollback.
+
+## Unassigned seeds on schema 1.14
+
+The sparse multi-index `unassigned` on `config_seeds` is a repair-safe
+addition. Each seed with a missing, null or empty entity ID emits one
+`true` key. Assigned seeds emit no keys. RethinkDB maintains membership
+when a seed is assigned or detached.
+
+Run the updated database initializer before deploying the updated controller.
+Allow for a one-time scan of existing seeds to build the index. The initializer
+waits for newly created indexes. If a build is interrupted, verify readiness
+with `r.table("config_seeds").indexWait("unassigned")` before rollout.
+Existing documents need no rewrite and older readers can ignore the index
+during rollback.

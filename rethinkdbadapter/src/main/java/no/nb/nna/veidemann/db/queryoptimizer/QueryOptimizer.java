@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.rethinkdb.RethinkDB.r;
@@ -47,6 +48,10 @@ public class QueryOptimizer<T extends MessageOrBuilder> {
             }
         }
         snippets.add(snippet);
+    }
+
+    public void wantSparseIndexQuery(String path, String indexName, Function<ReqlExpr, ReqlExpr> predicate) {
+        snippets.add(new GetAllSnippet<>(queryBuilder, path, indexName, predicate));
     }
 
     public void wantOrderQuery(String path, boolean isDescending) {

@@ -97,6 +97,10 @@ public class RethinkDbConfigAdapter implements ConfigAdapter {
         UpdateConfigObjectQueryBuilder q = new UpdateConfigObjectQueryBuilder(request);
 
         Map<String, Object> res = conn.executeObject("db-updateConfigObjects", q.getUpdateQuery());
+        // RethinkDB forEach returns an empty object when no rows match.
+        if (res.isEmpty()) {
+            return UpdateResponse.getDefaultInstance();
+        }
         if ((long) res.get("inserted") != 0 || (long) res.get("errors") != 0 || (long) res.get("deleted") != 0) {
             throw new DbQueryException("Only replaced or unchanged expected from an update query. Got: " + res);
         }

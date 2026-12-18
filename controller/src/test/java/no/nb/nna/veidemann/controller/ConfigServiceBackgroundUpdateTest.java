@@ -43,6 +43,29 @@ class ConfigServiceBackgroundUpdateTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void forwardsEntityFilterForBothUpdateMethods() throws Exception {
+        var builder = updateRequest().toBuilder();
+        var list = builder.getListRequestBuilder();
+        list.getQueryMaskBuilder().addPaths("seed.entityRef");
+        list.getQueryTemplateBuilder().getSeedBuilder().getEntityRefBuilder().setKind(Kind.crawlEntity).setId("group");
+        var request = builder.build();
+        var completed = new CountDownLatch(2);
+        var response = UpdateResponse.newBuilder().setUpdated(3).build();
+        when(db.updateConfigObjects(request)).thenAnswer(invocation -> {
+            completed.countDown();
+            return response;
+        });
+        StreamObserver<UpdateResponse> immediate = mock(StreamObserver.class);
+        StreamObserver<UpdateTaskAccepted> background = mock(StreamObserver.class);
+        service.updateConfigObjects(request, immediate);
+        service.startUpdateConfigObjects(request, background);
+        verify(immediate).onNext(response);
+        verify(background).onNext(any());
+        assertThat(completed.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
     void acceptsBeforeUpdateCompletesAndPreservesSubmittingUser() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

@@ -18,6 +18,7 @@ package no.nb.nna.veidemann.db;
 
 import com.rethinkdb.gen.ast.ReqlExpr;
 import no.nb.nna.veidemann.api.config.v1.ConfigObjectOrBuilder;
+import no.nb.nna.veidemann.api.config.v1.Kind;
 import no.nb.nna.veidemann.api.config.v1.ListRequest;
 import no.nb.nna.veidemann.commons.util.ApiTools;
 import no.nb.nna.veidemann.db.fieldmask.ConfigObjectQueryBuilder;
@@ -50,8 +51,18 @@ public class ListConfigObjectQueryBuilder {
         }
 
         if (request.hasQueryTemplate() && request.hasQueryMask()) {
-            ConfigObjectQueryBuilder queryBuilder = new ConfigObjectQueryBuilder(request.getQueryMask());
-            optimizer.wantFieldMaskQuery(queryBuilder, request.getQueryTemplate());
+            var mask = request.getQueryMask();
+            // Unassigned seeds have no configRefs entry. Use the sparse index for this path only.
+            if (request.getKind() == Kind.seed && mask.getPathsList().contains("seed.entityRef")
+                    && !request.getQueryTemplate().getSeed().hasEntityRef()) {
+                optimizer.wantSparseIndexQuery("seed.entityRef", ConfigObjectQueryBuilder.UNASSIGNED_INDEX,
+                        ConfigObjectQueryBuilder::isUnassigned);
+                mask = mask.toBuilder().clearPaths().addAllPaths(mask.getPathsList().stream()
+                        .filter(path -> !path.equals("seed.entityRef")).toList()).build();
+            }
+            if (mask.getPathsCount() > 0) {
+                optimizer.wantFieldMaskQuery(new ConfigObjectQueryBuilder(mask), request.getQueryTemplate());
+            }
         }
 
         switch (request.getKind()) {

@@ -17,6 +17,41 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class QueryOptimizerForConfigObjectsTest {
     @Test
+    void unassignedSeedsAreFilteredBeforePagingCountingAndBulkUpdates() {
+        var request = ListRequest.newBuilder().setKind(seed).setOffset(3).setPageSize(5);
+        request.getQueryTemplateBuilder().getSeedBuilder();
+        request.getQueryMaskBuilder().addPaths("seed.entityRef");
+        var query = new ListConfigObjectQueryBuilder(request.build());
+        var unassigned = r.table("config_seeds").getAll(true).optArg("index", "unassigned");
+        var page = new RethinkAstDecompiler(unassigned.skip(3).limit(5));
+        assertThat(new RethinkAstDecompiler(query.getListQuery())).isEqualTo(page);
+        assertThat(new RethinkAstDecompiler(query.getSelectForUpdateQuery())).isEqualTo(page);
+        assertThat(new RethinkAstDecompiler(query.getCountQuery())).isEqualTo(new RethinkAstDecompiler(unassigned.count()));
+
+        request.getQueryMaskBuilder().addPaths("seed.disabled");
+        var active = unassigned.filter(row -> row.g("seed").g("disabled").default_(false).eq(false));
+        assertThat(new RethinkAstDecompiler(new ListConfigObjectQueryBuilder(request.build()).getCountQuery()))
+                .isEqualTo(new RethinkAstDecompiler(active.count()));
+    }
+
+    @Test
+    void unassignedSeedsUseTheSparseIndexBeforeSortingAndPreferExplicitIds() {
+        var request = ListRequest.newBuilder().setKind(seed).setOrderByPath("meta.name");
+        request.getQueryTemplateBuilder().getSeedBuilder();
+        request.getQueryMaskBuilder().addPaths("seed.entityRef");
+        var sorted = r.table("config_seeds").getAll(true).optArg("index", "unassigned")
+                .orderBy(row -> row.g("meta").g("name").downcase());
+        assertThat(new RethinkAstDecompiler(new ListConfigObjectQueryBuilder(request.build()).getListQuery()))
+                .isEqualTo(new RethinkAstDecompiler(sorted));
+
+        request.clearOrderByPath().addId("one");
+        var byId = r.table("config_seeds").getAll("one")
+                .filter(row -> row.g("seed").g("entityRef").g("id").default_("").eq(""));
+        assertThat(new RethinkAstDecompiler(new ListConfigObjectQueryBuilder(request.build()).getListQuery()))
+                .isEqualTo(new RethinkAstDecompiler(byId));
+    }
+
+    @Test
     public void testListConfigObjectsBoolean() throws DbException {
         ReqlAst q;
         ReqlAst expected;

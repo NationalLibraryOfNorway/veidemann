@@ -143,6 +143,27 @@ public class DbInitializerTestIT extends AbstractRethinkDbIntegrationTest {
     }
 
     @Test
+    void repairsSparseUnassignedIndexForExistingSeeds() throws DbException {
+        var initializer = DbService.getInstance().getDbInitializer();
+        initializer.initialize();
+        var seeds = r.table(Tables.SEEDS.name);
+        conn.exec(seeds.indexDrop("unassigned"));
+        conn.exec(seeds.insert(r.array(
+                r.hashMap("id", "missing").with("seed", r.hashMap()),
+                r.hashMap("id", "null").with("seed", r.hashMap("entityRef", null)),
+                r.hashMap("id", "empty").with("seed", r.hashMap("entityRef", r.hashMap("id", ""))),
+                r.hashMap("id", "assigned").with("seed", r.hashMap("entityRef", r.hashMap("id", "entity"))))));
+
+        initializer.initialize();
+        initializer.initialize();
+        List<String> matches = conn.exec(seeds.getAll(true).optArg("index", "unassigned")
+                .g("id").coerceTo("array"));
+        assertThat(matches).containsExactlyInAnyOrder("missing", "null", "empty");
+        long entries = conn.exec(seeds.between(r.minval(), r.maxval()).optArg("index", "unassigned").count());
+        assertThat(entries).isEqualTo(3);
+    }
+
+    @Test
     public void indexesExistingSeedHostnamesAndTracksUrlEdits() throws DbException {
         DbService.getInstance().getDbInitializer().initialize();
         var seeds = r.table(Tables.SEEDS.name);

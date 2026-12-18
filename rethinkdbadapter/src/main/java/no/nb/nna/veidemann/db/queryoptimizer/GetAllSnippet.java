@@ -9,11 +9,25 @@ import no.nb.nna.veidemann.db.fieldmask.RethinkDbFieldMasksQueryBuilder;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.rethinkdb.RethinkDB.r;
 
 class GetAllSnippet<T extends MessageOrBuilder> extends Snippet<T> {
+
+    private Function<ReqlExpr, ReqlExpr> sparsePredicate;
+
+    // A sparse multi-index emits [true] for matches and [] otherwise. If a different
+    // lookup starts the query, apply the same predicate to those candidates.
+    GetAllSnippet(RethinkDbFieldMasksQueryBuilder<T> queryBuilder, String path, String indexName,
+                  Function<ReqlExpr, ReqlExpr> predicate) {
+        super(queryBuilder, path);
+        priority = 30; // Prefer explicit IDs, labels and reference lookups over a boolean key.
+        bestIndexes = List.of(new Index(indexName, false, path));
+        values.add(true);
+        sparsePredicate = predicate;
+    }
 
     public GetAllSnippet(RethinkDbFieldMasksQueryBuilder<T> queryBuilder, String path, List<?> values, boolean valuesPreConverted) {
         super(queryBuilder, path);
@@ -98,6 +112,9 @@ class GetAllSnippet<T extends MessageOrBuilder> extends Snippet<T> {
                 qry = qry.filter(row -> renderAndFilterSnippets(asFilter(row), next, row));
                 return renderNext(qry);
             case AND_FILTER:
+                if (sparsePredicate != null) {
+                    return sparsePredicate.apply(qry);
+                }
                 if (values.size() == 1) {
                     qry = r.expr(values.get(0)).eq(queryBuilder.buildGetFieldExpression(pathDef, qry));
                 } else {
@@ -153,6 +170,9 @@ class GetAllSnippet<T extends MessageOrBuilder> extends Snippet<T> {
     }
 
     ReqlExpr asFilter(ReqlExpr row) {
+        if (sparsePredicate != null) {
+            return sparsePredicate.apply(row);
+        }
         if (pathDef.getDescriptor().isRepeated()) {
             if (values.size() == 1) {
                 return queryBuilder.buildGetFieldExpression(pathDef, row).contains(r.expr(values.get(0)));

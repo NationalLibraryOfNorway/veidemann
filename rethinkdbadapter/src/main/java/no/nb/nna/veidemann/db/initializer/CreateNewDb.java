@@ -22,6 +22,7 @@ import no.nb.nna.veidemann.commons.db.DbException;
 import no.nb.nna.veidemann.commons.db.DbQueryException;
 import no.nb.nna.veidemann.db.RethinkDbConnection;
 import no.nb.nna.veidemann.db.Tables;
+import no.nb.nna.veidemann.db.fieldmask.ConfigObjectQueryBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -131,6 +132,8 @@ public class CreateNewDb extends TableCreator implements Runnable {
                 configRefSingular(row, Kind.seed.name(), "entityRef")));
         createMetaIndexes(Tables.SEEDS);
         createIndex(Tables.SEEDS, "seedHostname", CreateNewDb::seedHostname);
+        createIndex(Tables.SEEDS, ConfigObjectQueryBuilder.UNASSIGNED_INDEX, true, row ->
+                r.branch(ConfigObjectQueryBuilder.isUnassigned(row), r.array(true), r.array()));
     }
 
     private static ReqlExpr seedHostname(ReqlExpr row) {

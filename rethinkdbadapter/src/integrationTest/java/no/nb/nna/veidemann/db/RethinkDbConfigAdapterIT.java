@@ -766,6 +766,76 @@ public class RethinkDbConfigAdapterIT extends AbstractRethinkDbIntegrationTest {
     }
 
     @Test
+    void unassignedSeedFilterCombinesWithJobsPagingAndBulkUpdates() throws Exception {
+        var entity = configAdapter.saveConfigObject(createConfBuilder(crawlEntity, "Assigned").build());
+        var job = ApiTools.refForConfig(crawlJob1);
+        var assigned = createConfBuilder(seed, "https://a.example/");
+        assigned.getSeedBuilder().addJobRef(job).setEntityRef(ApiTools.refForConfig(entity));
+        var assignedRef = ApiTools.refForConfig(configAdapter.saveConfigObject(assigned.build()));
+        var free = createConfBuilder(seed, "https://b.example/");
+        free.getSeedBuilder().addJobRef(job);
+        var freeRef = ApiTools.refForConfig(configAdapter.saveConfigObject(free.build()));
+        var other = createConfBuilder(seed, "https://c.example/");
+        other.getSeedBuilder().addJobRef(ApiTools.refForConfig(crawlJob2));
+        var otherRef = ApiTools.refForConfig(configAdapter.saveConfigObject(other.build()));
+
+        var query = ListRequest.newBuilder().setKind(seed).setOrderByPath("meta.name").setPageSize(1);
+        query.getQueryTemplateBuilder().getSeedBuilder();
+        query.getQueryMaskBuilder().addPaths("seed.entityRef");
+        assertThat(configAdapter.countConfigObjects(query.build()).getCount()).isEqualTo(2);
+        assertThat(configAdapter.listConfigObjects(query.build()).stream()).extracting(ConfigObject::getId)
+                .containsExactly(freeRef.getId());
+        assertThat(configAdapter.listConfigObjects(query.setOffset(1).build()).stream()).extracting(ConfigObject::getId)
+                .containsExactly(otherRef.getId());
+
+        query.clearOffset().clearPageSize();
+        query.getQueryTemplateBuilder().getSeedBuilder().addJobRef(job);
+        query.getQueryMaskBuilder().addPaths("seed.jobRef");
+        assertThat(configAdapter.countConfigObjects(query.build()).getCount()).isOne();
+        var update = UpdateRequest.newBuilder().setListRequest(query);
+        update.getUpdateMaskBuilder().addPaths("seed.disabled");
+        update.getUpdateTemplateBuilder().setKind(seed).getSeedBuilder().setDisabled(true);
+        assertThat(configAdapter.updateConfigObjects(update.build()).getUpdated()).isOne();
+        assertThat(configAdapter.getConfigObject(freeRef).getSeed().getDisabled()).isTrue();
+        assertThat(configAdapter.getConfigObject(assignedRef).getSeed().getDisabled()).isFalse();
+        assertThat(configAdapter.getConfigObject(otherRef).getSeed().getDisabled()).isFalse();
+    }
+
+    @Test
+    void entityFilterOnlyIncludesDirectAssignmentsEvenWithSharedLabels() throws Exception {
+        var owner = configAdapter.saveConfigObject(createConfBuilder(crawlEntity, "Owner").build());
+        var other = configAdapter.saveConfigObject(createConfBuilder(crawlEntity, "Other").build());
+        var label = ApiTools.buildLabel("topic", "news");
+        var candidate = createConfBuilder(seed, "https://direct.example/", label);
+        candidate.getSeedBuilder().setEntityRef(ApiTools.refForConfig(owner));
+        var direct = configAdapter.saveConfigObject(candidate.build());
+        candidate.getMetaBuilder().setName("https://other.example/");
+        candidate.getSeedBuilder().setEntityRef(ApiTools.refForConfig(other));
+        var elsewhere = configAdapter.saveConfigObject(candidate.build());
+        candidate.getMetaBuilder().setName("https://unassigned.example/");
+        candidate.getSeedBuilder().clearEntityRef();
+        var free = configAdapter.saveConfigObject(candidate.build());
+
+        var update = UpdateRequest.newBuilder();
+        var query = update.getListRequestBuilder().setKind(seed);
+        query.getQueryTemplateBuilder().getSeedBuilder().setEntityRef(ApiTools.refForConfig(owner));
+        query.getQueryMaskBuilder().addPaths("seed.entityRef");
+        assertThat(configAdapter.countConfigObjects(query.build()).getCount()).isOne();
+        assertThat(configAdapter.listConfigObjects(query.build()).stream()).containsExactly(direct);
+
+        update.getUpdateMaskBuilder().addPaths("seed.disabled");
+        update.getUpdateTemplateBuilder().setKind(seed).getSeedBuilder().setDisabled(true);
+        assertThat(configAdapter.updateConfigObjects(update.build()).getUpdated()).isOne();
+        assertThat(configAdapter.getConfigObject(ApiTools.refForConfig(direct)).getSeed().getDisabled()).isTrue();
+        assertThat(configAdapter.getConfigObject(ApiTools.refForConfig(elsewhere)).getSeed().getDisabled()).isFalse();
+        assertThat(configAdapter.getConfigObject(ApiTools.refForConfig(free)).getSeed().getDisabled()).isFalse();
+
+        // The default disabled=false in the query template now excludes the only assigned seed.
+        query.getQueryMaskBuilder().addPaths("seed.disabled");
+        assertThat(configAdapter.updateConfigObjects(update.build()).getUpdated()).isZero();
+    }
+
+    @Test
     public void testSeedOptionalEntityAndDetachment() throws Exception {
         var entity = configAdapter.saveConfigObject(createConfBuilder(crawlEntity, "Optional").build());
         var label = Label.newBuilder().setKey("source").setValue("kept").build();
@@ -774,6 +844,10 @@ public class RethinkDbConfigAdapterIT extends AbstractRethinkDbIntegrationTest {
         builder.getSeedBuilder().addJobRef(job);
         var saved = configAdapter.saveConfigObject(builder.build());
         assertThat(saved.getSeed().hasEntityRef()).isFalse();
+        var unassigned = ListRequest.newBuilder().setKind(seed);
+        unassigned.getQueryTemplateBuilder().getSeedBuilder();
+        unassigned.getQueryMaskBuilder().addPaths("seed.entityRef");
+        assertThat(configAdapter.listConfigObjects(unassigned.build()).stream()).containsExactly(saved);
         var ref = ApiTools.refForConfig(saved);
         var update = UpdateRequest.newBuilder();
         update.getListRequestBuilder().setKind(seed).addId(saved.getId());
@@ -782,6 +856,7 @@ public class RethinkDbConfigAdapterIT extends AbstractRethinkDbIntegrationTest {
         spec.setEntityRef(ApiTools.refForConfig(entity));
         assertThat(configAdapter.updateConfigObjects(update.build()).getUpdated()).isOne();
         assertThat(configAdapter.getConfigObject(ref).getSeed().hasEntityRef()).isTrue();
+        assertThat(configAdapter.countConfigObjects(unassigned.build()).getCount()).isZero();
         assertThatExceptionOfType(DbQueryException.class).isThrownBy(() -> configAdapter.deleteConfigObject(entity));
         spec.clearEntityRef();
         update.getUpdateMaskBuilder().addPaths("meta.label+");
@@ -789,6 +864,7 @@ public class RethinkDbConfigAdapterIT extends AbstractRethinkDbIntegrationTest {
         assertThat(configAdapter.updateConfigObjects(update.build()).getUpdated()).isOne();
         var detached = configAdapter.getConfigObject(ref);
         assertThat(detached.getSeed().hasEntityRef()).isFalse();
+        assertThat(configAdapter.countConfigObjects(unassigned.build()).getCount()).isOne();
         assertThat(detached.getSeed().getJobRefList()).containsExactly(job);
         assertThat(detached.getMeta().getLabelList()).contains(label).hasSize(2);
         assertThat(configAdapter.deleteConfigObject(entity).getDeleted()).isTrue();

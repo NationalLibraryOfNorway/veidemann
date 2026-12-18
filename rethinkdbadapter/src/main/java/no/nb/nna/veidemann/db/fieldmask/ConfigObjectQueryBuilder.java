@@ -16,11 +16,18 @@
 
 package no.nb.nna.veidemann.db.fieldmask;
 
+import com.rethinkdb.gen.ast.ReqlExpr;
 import no.nb.nna.veidemann.api.commons.v1.FieldMask;
 import no.nb.nna.veidemann.api.config.v1.ConfigObject;
 import no.nb.nna.veidemann.api.config.v1.ConfigObjectOrBuilder;
 
 public class ConfigObjectQueryBuilder extends RethinkDbFieldMasksQueryBuilder<ConfigObjectOrBuilder> {
+    public static final String UNASSIGNED_INDEX = "unassigned";
+
+    public static ReqlExpr isUnassigned(ReqlExpr row) {
+        return row.g("seed").g("entityRef").g("id").default_("").eq("");
+    }
+
     private final static ObjectPathAccessor<ConfigObjectOrBuilder> OBJ_DEF = new ObjectPathAccessor<>(ConfigObject.class);
 
     public ConfigObjectQueryBuilder() {
