@@ -40,7 +40,7 @@ jobs:
             ${{ inputs.working-directory }}/go.sum
 
       - name: Run Linter
-        uses: golangci/golangci-lint-action@v9.3.0
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: latest
           working-directory: ${{ inputs.working-directory }}
