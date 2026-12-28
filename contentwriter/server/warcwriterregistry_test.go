@@ -230,7 +230,7 @@ func TestPartialBatchQueuesUnfinishedFile(t *testing.T) {
 	configureUploads(&opts, manager)
 	idx := captureIndex{}
 	registry := newWarcWriterRegistry(opts, idx)
-	defer registry.Close()
+	defer func() { assert.NoError(t, registry.Close()) }()
 	cfg := testCollection()
 	meta := &contentwriterV1.WriteRequestMeta{TargetUri: "https://example.org/"}
 	first := resource(t, "first")
@@ -261,7 +261,7 @@ func TestPooledRotationAndConfigChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		opts := writer.Options{WarcDir: t.TempDir(), WarcVersion: gowarc.V1_1, PoolSize: 2}
 		registry := newWarcWriterRegistry(opts, captureIndex{})
-		defer registry.Close()
+		defer func() { assert.NoError(t, registry.Close()) }()
 		cfg := testCollection()
 		cfg.GetCollection().CollectionDedupPolicy = configV1.Collection_HOURLY
 		write := func(payload string) *contentwriterV1.WriteResponseMeta_RecordMeta {
@@ -289,10 +289,10 @@ func TestPooledRotationAndConfigChange(t *testing.T) {
 		require.NoError(t, err)
 		rd, err := gowarc.Open(filepath.Join(opts.WarcDir, ref[1]), gowarc.ReaderConfig{Offset: offset})
 		require.NoError(t, err)
-		defer rd.Close()
+		defer func() { assert.NoError(t, rd.Close()) }()
 		rec, err := rd.Next()
 		require.NoError(t, err)
-		defer rec.Close()
+		defer func() { assert.NoError(t, rec.Close()) }()
 		require.Equal(t, "urn:uuid:"+fourth.WarcId, rec.WarcRecord.WarcHeader().GetId(gowarc.WarcRecordID))
 		_, err = registry.Write(t.Context(), cfg, &contentwriterV1.WriteRequestMeta{}, resource(t, "closed"))
 		require.ErrorIs(t, err, os.ErrClosed)

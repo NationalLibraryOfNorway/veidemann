@@ -223,7 +223,11 @@ func (ww *warcWriter) Write(ctx context.Context, meta *contentwriterV1.WriteRequ
 			slog.Error("Could not create revisit record", "error", err)
 			continue
 		}
-		defer revisitRecord.Close()
+		defer func() {
+			if err := revisitRecord.Close(); err != nil {
+				slog.Warn("Could not close revisit record", "error", err, "recordId", ids[i])
+			}
+		}()
 		record[i] = revisitRecord
 		revisitKeys[i] = ""
 	}

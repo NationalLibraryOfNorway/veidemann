@@ -132,10 +132,11 @@ func newServerAndClient(settings *flags.Mock) serverAndClient {
 	}
 }
 
-func (s serverAndClient) close() {
+func (s serverAndClient) close(t *testing.T) {
+	t.Helper()
 	_ = s.clientConn.Close()
 	s.server.GracefulStop()
-	s.registry.Close()
+	assert.NoError(t, s.registry.Close())
 }
 
 type writeRequests []*contentwriterV1.WriteRequest
@@ -314,7 +315,7 @@ func TestContentWriterService_Write(t *testing.T) {
 	assert.Regexp("warcfile:"+fileNamePattern+`:\d\d\d\d$`, reply.Meta.RecordMeta[1].StorageRef)
 
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+".open$", 1)
-	serverAndClient.close()
+	serverAndClient.close(t)
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+"$", 1)
 	checkFinalizedArchive(t, testSettings.WarcDir(), reply)
 }
@@ -380,7 +381,7 @@ func TestContentWriterService_Write_Compressed(t *testing.T) {
 	assert.Regexp("warcfile:"+fileNamePattern+`:\d\d\d$`, reply.Meta.RecordMeta[1].StorageRef)
 
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+".open$", 1)
-	serverAndClient.close()
+	serverAndClient.close(t)
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+"$", 1)
 	checkFinalizedArchive(t, testSettings.WarcDir(), reply)
 }
@@ -493,7 +494,7 @@ func TestContentWriterService_WriteRevisit(t *testing.T) {
 	assert.Regexp(`warcfile:`+fileNamePattern+`:\d\d\d\d`, reply.Meta.RecordMeta[1].StorageRef)
 
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+".open$", 1)
-	serverAndClient.close()
+	serverAndClient.close(t)
 	dirHasFilesMatching(t, testSettings.WarcDir(), "^"+fileNamePattern+"$", 1)
 }
 
@@ -539,7 +540,7 @@ func (idx captureIndex) WriteCrawledContent(_ context.Context, collection string
 func TestChunkedCaptureDigestsAndRevisits(t *testing.T) {
 	dir := t.TempDir()
 	service := newServerAndClient(flags.NewMock(dir, 1))
-	defer service.close()
+	defer service.close(t)
 	service.registry.contentAdapter = captureIndex{}
 	const header = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTrailer: X-Origin\r\n\r\n"
 	entityHash := sha1.Sum([]byte("abc"))
@@ -628,7 +629,7 @@ func TestWriteRPCRejectsWriterFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := newServerAndClient(flags.NewMock(filepath.Join(t.TempDir(), "missing"), tc.pool))
-			defer service.close()
+			defer service.close(t)
 			service.registry.contentAdapter = captureIndex{}
 			stream, err := service.client.Write(t.Context())
 			require.NoError(t, err)
