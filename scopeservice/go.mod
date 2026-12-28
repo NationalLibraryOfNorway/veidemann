@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/NationalLibraryOfNorway/veidemann/api v1.7.0
-	github.com/nationallibraryofnorway/whatwg-url v0.9.1
+	github.com/nationallibraryofnorway/whatwg-url v0.9.2
 	github.com/opentracing-contrib/go-grpc v0.1.4
 	github.com/opentracing/opentracing-go v1.2.0
 	github.com/pkg/errors v0.9.1
