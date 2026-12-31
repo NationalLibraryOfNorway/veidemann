@@ -15,7 +15,7 @@ RUN sed -i "s/version: ''/version: '${VERSION}'/" src/environments/*.ts \
     && npm run build
 
 
-FROM nginx/nginx-unprivileged:1.31.11-alpine-slim@sha256:41186d0f4620ce732fbd36d2119ddc33df5b8e608cebbda849bf46ffbbfa2eaa
+FROM nginx/nginx-unprivileged:1.31.11-alpine-slim@sha256:cc3bcf44f7965b903393e26c316d84b253471d26e62a85cb9c99d27e6f5a547c
 LABEL maintainer="nettarkivet@nb.no"
 
 # The pinned base ships zlib 1.3.2-r1, affected by CVE-2026-4738.
