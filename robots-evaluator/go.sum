@@ -66,8 +66,8 @@ github.com/nationallibraryofnorway/gowarc/v6 v6.1.0 h1:FJUcFnuSqTu1i6+Vqtmz2/h2l
 github.com/nationallibraryofnorway/gowarc/v6 v6.1.0/go.mod h1:as53Vex+25D0SGgpQgNsT+qp8jAbtP3UBOO+UHi38Cg=
 github.com/nationallibraryofnorway/whatwg-url v0.9.2 h1:eFFyeWXrY098lkFqWe+pwMNGcGaMHVA9e10smWDNPlQ=
 github.com/nationallibraryofnorway/whatwg-url v0.9.2/go.mod h1:sadO4icsJ2jUxaP9/5jEvW8pGwStz2N9cK9LG0rVHLg=
-github.com/olric-data/olric v0.8.0 h1:NXrZW4ko9kdzg5Pdz4ubOBM/gwvzOju0uLcT68qtNLc=
-github.com/olric-data/olric v0.8.0/go.mod h1:6z81cuMpKAl3rXi6SrKN55YzMjMDI49EyhjwgTk69Hs=
+github.com/olric-data/olric v0.8.1 h1:oNUTtRJi2x0dNadZC+bE//t/nqMacZ59UPgjsKZ/1eU=
+github.com/olric-data/olric v0.8.1/go.mod h1:uCd2VJrNxkEMC5LhC1KLt5DSCaozs7ntZxsCQXh1ZqA=
 github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=
 github.com/pelletier/go-toml/v2 v2.4.3/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
